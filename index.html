@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Be Summer · 健身打卡</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: radial-gradient(ellipse at top, #FFECE2 0%, #F6F5F2 45%, #E8E5DE 100%); }
+  body { font-family: -apple-system, "SF Pro Text", "Inter", "PingFang SC", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #root { width: 100%; min-height: 100%; }
+  button { font-family: inherit; }
+  input, textarea { font-family: inherit; -webkit-appearance: none; }
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+  ::-webkit-scrollbar { width: 0; height: 0; }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(6px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+  @keyframes scanSweep { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="./assets/react.production.min.js"></script>
+<script src="./assets/react-dom.production.min.js"></script>
+<script src="./assets/babel.min.js"></script>
+
+<script>
+// ───── DATA MODEL ─────
+const STORE_KEY = 'beSummerFit_v7';
+const defaultState = { cycleStart: null, periodMode: false, periodStart: null, workouts: {}, meals: {}, body: [], mealPlanSet: 'A' };
+
+function loadState() {
+  try { const raw = localStorage.getItem(STORE_KEY); if (raw) return Object.assign({}, defaultState, JSON.parse(raw)); } catch(e){}
+  return JSON.parse(JSON.stringify(defaultState));
+}
+function saveState(s) { localStorage.setItem(STORE_KEY, JSON.stringify(s)); }
+
+// ── 4-day cycle: 推 / 拉 / 腿 / 休息 (V6.14 的核心结构) + variants 数组按周轮换 ──
+const CYCLE = {
+  1: {
+    theme: '推',
+    sub: '胸 + 肩 + 三头',
+    accent: 'coral',
+    tag: 'PUSH',
+    exercises: [
+      { name: '弹力带绕肩 + 墙壁天使', variants: ['弹力带绕肩 + 墙壁天使'], set: '2 × 15', tip: '激活肩袖,保护关节' },
+      { name: '杠铃平板卧推', variants: ['杠铃平板卧推', '哑铃平板卧推', '史密斯卧推', '上斜哑铃卧推'], set: '4 × 6-8', tip: '主动作 · 肩胛后缩下沉' },
+      { name: '坐姿哑铃推举', variants: ['坐姿哑铃推举', '史密斯推举', '阿诺德推举'], set: '4 × 8-10', tip: '下放到耳垂即可' },
+      { name: '哑铃侧平举', variants: ['哑铃侧平举', '绳索侧平举', '弹力带侧平举'], set: '4 × 12-15', tip: '4-6 kg, 小拇指略高' },
+      { name: '绳索面拉', variants: ['绳索面拉', '俯身反向飞鸟', '弹力带面拉'], set: '3 × 12-15', tip: '改善圆肩 · 必练' },
+      { name: '绳索三头下压', variants: ['绳索三头下压', '直杆下压', '哑铃过顶屈伸'], set: '4 × 10-12', tip: '肘贴身,完全伸直' },
+      { name: '哑铃过顶臂屈伸', variants: ['哑铃过顶臂屈伸', '仰卧臂屈伸', '窄距俯卧撑'], set: '3 × 10-12', tip: '练三头长头' },
+    ],
+    cardio: '训后慢走 10-15 min · 坡度 5%',
+  },
+  2: {
+    theme: '拉',
+    sub: '背 + 二头 · V 线',
+    accent: 'electric',
+    tag: 'PULL',
+    exercises: [
+      { name: '鸟狗式 + 肩胛激活', variants: ['鸟狗式 + 肩胛激活'], set: '2 × 10', tip: '热身,打开肩胛' },
+      { name: '高位下拉（宽握）', variants: ['高位下拉（宽握）', '辅助引体向上', '反握高位下拉'], set: '4 × 6-8', tip: '主动作 · 感受背阔' },
+      { name: '杠铃俯身划船', variants: ['杠铃俯身划船', '哑铃俯身划船', 'T 杠划船'], set: '4 × 8-10', tip: '背挺直,拉到下腹' },
+      { name: '坐姿器械划船', variants: ['坐姿器械划船', '绳索坐姿划船', '高位坐姿划船'], set: '3 × 10-12', tip: '肩胛后缩,顶峰 1 秒' },
+      { name: '单臂哑铃划船', variants: ['单臂哑铃划船', '单臂绳索划船', '单臂器械划船'], set: '3 × 每侧 10', tip: '控制离心 2 秒' },
+      { name: '杠铃弯举', variants: ['杠铃弯举', '哑铃弯举', '绳索弯举', '牧师凳弯举'], set: '4 × 8-10', tip: '肘固定身侧' },
+      { name: '锤式弯举', variants: ['锤式弯举', '绳索锤式弯举', '集中弯举'], set: '3 × 10-12', tip: '中立握,练肱肌' },
+    ],
+    cardio: '训后慢走 10-15 min',
+  },
+  3: {
+    theme: '腿',
+    sub: '臀 + 腿 + 核心',
+    accent: 'violet',
+    tag: 'LEGS',
+    exercises: [
+      { name: '臀桥 + 猫牛激活', variants: ['臀桥 + 猫牛激活'], set: '2 × 12', tip: '激活臀大肌' },
+      { name: '杠铃深蹲', variants: ['杠铃后蹲', '史密斯深蹲', '哑铃高脚杯深蹲', '腿举'], set: '4 × 6-8', tip: '主动作 · 膝盖跟脚尖' },
+      { name: '罗马尼亚硬拉', variants: ['罗马尼亚硬拉', '直腿硬拉', '哑铃 RDL', '早安式'], set: '4 × 8-10', tip: '屈髋下放,腘绳拉伸' },
+      { name: '杠铃臀推', variants: ['杠铃臀推', '哑铃臀推', '史密斯臀推', '臀桥（负重）'], set: '4 × 8-10', tip: '顶峰收缩 1 秒' },
+      { name: '保加利亚分腿蹲', variants: ['保加利亚分腿蹲', '后撤步弓步', '哑铃弓步走', '单腿登台'], set: '3 × 每侧 10', tip: '前腿主导,练单侧' },
+      { name: '坐姿腿弯举', variants: ['坐姿腿弯举', '俯卧腿弯举', '北欧弯举'], set: '3 × 12', tip: '孤立腘绳' },
+      { name: '悬垂举腿', variants: ['悬垂举腿', '卷腹', '俄罗斯转体', '平板支撑'], set: '3 × 12-15', tip: '收尾核心' },
+    ],
+    cardio: '训后慢走 10-15 min',
+  },
+  4: {
+    theme: '休息',
+    sub: '主动恢复',
+    accent: 'lime',
+    tag: 'REST',
+    exercises: [
+      { name: '瑜伽 / 拉伸', variants: ['瑜伽 / 拉伸'], set: '30 min', tip: '鸽子、婴儿式、下犬' },
+      { name: '筋膜放松', variants: ['筋膜放松'], set: '15 min', tip: '股四、髂胫束、胸小肌' },
+      { name: '户外散步', variants: ['户外散步'], set: '8000-10000 步', tip: '轻松不出大汗' },
+      { name: '早睡 23:00 前', variants: ['早睡 23:00 前'], set: '—', tip: '肌肉靠这个长' },
+    ],
+    cardio: '散步 8000-10000 步',
+  },
+};
+
+const PERIOD_PLAN = {
+  1: { name: '经期 D1', tag: 'REST', tip: '完全休息或 15 分钟瑜伽,避免倒立和负重',
+    exercises: [
+      { name: '完全休息', set: '—', tip: '多喝温水' },
+      { name: '婴儿式 + 束角式（可选）', set: '共 15 min', tip: '放松骨盆' },
+    ],
+  },
+  2: { name: '经期 D2', tag: 'LIGHT', tip: '散步 + 轻度拉伸,忌跑步和负重',
+    exercises: [
+      { name: '散步', set: '30 min', tip: '慢速' },
+      { name: '仰卧脊柱扭转', set: '每侧 1 min', tip: '缓解腹胀' },
+      { name: '靠墙抬腿', set: '5-10 min', tip: '消水肿' },
+    ],
+  },
+  3: { name: '经期 D3', tag: 'LIGHT', tip: '轻度上半身,徒手或弹力带',
+    exercises: [
+      { name: '面拉（轻重量）', set: '3 × 15', tip: '感觉不痛即可' },
+      { name: '弹力带划船', set: '3 × 12', tip: '坐姿' },
+      { name: '哑铃弯举（2-3 kg）', set: '3 × 12', tip: '慢速控制' },
+      { name: '墙壁俯卧撑', set: '3 × 10', tip: '靠墙做' },
+    ],
+  },
+  4: { name: '经期 D4', tag: 'EASE', tip: '恢复推日,重量降 20%', exercises: null, normalDay: 1 },
+  5: { name: '经期 D5', tag: 'EASE', tip: '基本结束,可以开始新循环', exercises: null, normalDay: 1 },
+};
+
+// 饮食目标（基于 Summer 47.1 kg, BMR 1109, TDEE ~1750-1900）
+// 训练日: ~1620-1660 kcal · 蛋白 ~110g · 温和赤字
+// 休息日: ~1380-1450 kcal · 蛋白 ~95g · 控制赤字防止肌肉流失
+// 经期: ~1700-1860 kcal · 营养优先,不做强赤字
+const MEAL_PLANS = {
+  A: {
+    name: '中式家常',
+    train: [
+      { tag: '早餐', time: '7:30', text: '水煮蛋 2 个 + 燕麦 40 g + 无糖豆浆 250 ml + 蓝莓 50 g', kcal: '400 kcal · 蛋白 22 g · 碳水 45 g' },
+      { tag: '加餐', time: '10:30', text: '无糖希腊酸奶 150 g + 奇亚籽 5 g', kcal: '120 kcal · 蛋白 15 g · 碳水 8 g' },
+      { tag: '午餐', time: '12:30', text: '杂粮饭 80 g 生 + 鸡胸 / 三文鱼 120 g + 西兰花 200 g', kcal: '500 kcal · 蛋白 35 g · 碳水 55 g' },
+      { tag: '训前', time: '17:30', text: '香蕉 1 根 或 苹果 1 个', kcal: '100 kcal · 蛋白 1 g · 碳水 25 g' },
+      { tag: '晚餐', time: '20:00', text: '红薯 150 g + 虾仁 / 瘦牛 120 g + 绿叶菜', kcal: '450 kcal · 蛋白 28 g · 碳水 35 g' },
+      { tag: '训后（仅训练日）', time: '21:00', text: '乳清蛋白粉 15 g + 温水 200 ml（只在做了力量训练时）', kcal: '60 kcal · 蛋白 12 g · 碳水 2 g' },
+    ],
+    rest: [
+      { tag: '早餐', time: '7:30', text: '水煮蛋 2 个 + 燕麦 40 g + 无糖豆浆 250 ml', kcal: '380 kcal · 蛋白 22 g · 碳水 35 g' },
+      { tag: '加餐', time: '10:30', text: '煮蛋 1 个 + 坚果一小把（约 15 g）', kcal: '170 kcal · 蛋白 10 g · 碳水 4 g' },
+      { tag: '午餐', time: '12:30', text: '杂粮饭 60 g 生 + 鸡胸 120 g + 西兰花 200 g', kcal: '460 kcal · 蛋白 35 g · 碳水 40 g' },
+      { tag: '加餐', time: '16:00', text: '无糖希腊酸奶 100 g + 蓝莓 50 g', kcal: '100 kcal · 蛋白 10 g · 碳水 10 g' },
+      { tag: '晚餐', time: '19:00', text: '红薯 75 g + 虾仁 100 g + 绿叶菜', kcal: '320 kcal · 蛋白 25 g · 碳水 20 g' },
+    ],
+    period: [
+      { tag: '早餐', time: '8:00', text: '红枣小米粥 1 碗 + 水煮蛋 1 个 + 蒸南瓜 100 g', kcal: '380 kcal · 蛋白 14 g · 碳水 55 g' },
+      { tag: '加餐', time: '10:30', text: '黑巧克力 10 g + 温牛奶 250 ml', kcal: '200 kcal · 蛋白 9 g · 碳水 18 g' },
+      { tag: '午餐', time: '12:30', text: '糙米饭 80 g + 番茄牛腩 100 g + 菠菜拌芝麻', kcal: '520 kcal · 蛋白 28 g · 碳水 60 g' },
+      { tag: '加餐', time: '16:00', text: '南瓜子一把 或 猕猴桃 1 个', kcal: '120 kcal · 蛋白 3 g · 碳水 15 g' },
+      { tag: '晚餐', time: '19:00', text: '三文鱼 100 g + 红薯 150 g + 西兰花彩椒', kcal: '480 kcal · 蛋白 26 g · 碳水 38 g' },
+      { tag: '睡前', time: '22:00', text: '热牛奶 200 ml + 蜂蜜半勺（痛时）', kcal: '160 kcal · 蛋白 6 g · 碳水 18 g' },
+    ],
+  },
+  B: {
+    name: '西式办公',
+    train: [
+      { tag: '早餐', time: '7:30', text: '全麦吐司 2 片 + 煎蛋 2 个 + 牛油果 1/4 + 无糖拿铁', kcal: '430 kcal · 蛋白 20 g · 碳水 40 g' },
+      { tag: '加餐', time: '10:30', text: '乳清蛋白粉 20 g + 无糖燕麦奶 200 ml', kcal: '160 kcal · 蛋白 18 g · 碳水 12 g' },
+      { tag: '午餐', time: '12:30', text: '鸡胸沙拉碗 + 藜麦 80 g + 鹰嘴豆 + 油醋汁', kcal: '480 kcal · 蛋白 34 g · 碳水 45 g' },
+      { tag: '训前', time: '17:30', text: '全麦小吐司 1 片 + 花生酱 1 茶匙', kcal: '110 kcal · 蛋白 4 g · 碳水 18 g' },
+      { tag: '晚餐', time: '20:00', text: '三文鱼 120 g + 烤蔬菜 + 红薯 100 g 熟', kcal: '420 kcal · 蛋白 27 g · 碳水 30 g' },
+      { tag: '训后（仅训练日）', time: '21:00', text: '乳清蛋白粉 15 g + 温水（只在做了力量训练时）', kcal: '60 kcal · 蛋白 12 g · 碳水 2 g' },
+    ],
+    rest: [
+      { tag: '早餐', time: '7:30', text: '全麦吐司 1 片 + 煎蛋 2 个 + 牛油果 1/4', kcal: '350 kcal · 蛋白 18 g · 碳水 22 g' },
+      { tag: '加餐', time: '10:30', text: '蛋白粉 20 g + 燕麦奶 200 ml', kcal: '150 kcal · 蛋白 18 g · 碳水 12 g' },
+      { tag: '午餐', time: '12:30', text: '鸡胸沙拉碗（碳水减半）', kcal: '420 kcal · 蛋白 35 g · 碳水 25 g' },
+      { tag: '加餐', time: '16:00', text: '无糖酸奶 100 g + 莓果', kcal: '120 kcal · 蛋白 10 g · 碳水 12 g' },
+      { tag: '晚餐', time: '19:00', text: '三文鱼 120 g + 烤蔬菜', kcal: '340 kcal · 蛋白 27 g · 碳水 12 g' },
+    ],
+    period: [
+      { tag: '早餐', time: '8:00', text: '燕麦粥 + 香蕉 + 核桃 + 温牛奶', kcal: '400 kcal · 蛋白 14 g · 碳水 55 g' },
+      { tag: '加餐', time: '10:30', text: '黑巧 10 g + 酸奶 150 g', kcal: '170 kcal · 蛋白 8 g · 碳水 14 g' },
+      { tag: '午餐', time: '12:30', text: '红枣三文鱼饭 + 烤南瓜 + 菠菜', kcal: '500 kcal · 蛋白 28 g · 碳水 55 g' },
+      { tag: '加餐', time: '16:00', text: '南瓜子 或 蓝莓', kcal: '120 kcal · 蛋白 3 g · 碳水 15 g' },
+      { tag: '晚餐', time: '19:00', text: '鸡腿肉 + 红薯 + 彩椒', kcal: '480 kcal · 蛋白 28 g · 碳水 40 g' },
+    ],
+  },
+};
+
+// 食物库 - 50 种 (V6.14 同款)
+const FOOD_DB = {
+  '鸡胸肉': { kcal: 165, p: 31, c: 0, emoji: '🍗' }, '鸡胸': { kcal: 165, p: 31, c: 0, emoji: '🍗' },
+  '瘦牛肉': { kcal: 250, p: 26, c: 0, emoji: '🥩' }, '瘦牛': { kcal: 250, p: 26, c: 0, emoji: '🥩' },
+  '三文鱼': { kcal: 208, p: 20, c: 0, emoji: '🐟' }, '虾仁': { kcal: 99, p: 24, c: 0, emoji: '🍤' },
+  '鸡蛋': { kcal: 155, p: 13, c: 1, emoji: '🥚' }, '水煮蛋': { kcal: 155, p: 13, c: 1, emoji: '🥚' },
+  '煎蛋': { kcal: 196, p: 14, c: 1, emoji: '🍳' }, '燕麦': { kcal: 389, p: 17, c: 66, emoji: '🌾' },
+  '红薯': { kcal: 86, p: 1.6, c: 20, emoji: '🍠' }, '杂粮饭': { kcal: 130, p: 3, c: 28, emoji: '🍚' },
+  '糙米饭': { kcal: 123, p: 2.5, c: 26, emoji: '🍚' }, '米饭': { kcal: 116, p: 2.6, c: 25, emoji: '🍚' },
+  '藜麦': { kcal: 120, p: 4, c: 21, emoji: '🌾' }, '馒头': { kcal: 221, p: 7, c: 47, emoji: '🍞' },
+  '全麦吐司': { kcal: 247, p: 13, c: 41, emoji: '🍞' }, '吐司': { kcal: 265, p: 9, c: 49, emoji: '🍞' },
+  '饺子': { kcal: 240, p: 10, c: 30, emoji: '🥟' }, '西兰花': { kcal: 35, p: 2.8, c: 7, emoji: '🥦' },
+  '菠菜': { kcal: 23, p: 2.9, c: 3.6, emoji: '🥬' }, '绿叶菜': { kcal: 25, p: 2, c: 4, emoji: '🥬' },
+  '番茄': { kcal: 19, p: 0.9, c: 4, emoji: '🍅' }, '南瓜': { kcal: 26, p: 1, c: 6.5, emoji: '🎃' },
+  '彩椒': { kcal: 26, p: 1, c: 6, emoji: '🌶️' }, '牛油果': { kcal: 160, p: 2, c: 9, emoji: '🥑' },
+  '希腊酸奶': { kcal: 59, p: 10, c: 3.6, emoji: '🥛' }, '酸奶': { kcal: 72, p: 3.5, c: 10, emoji: '🥛' },
+  '无糖豆浆': { kcal: 33, p: 3.3, c: 1.8, emoji: '🥛' }, '牛奶': { kcal: 61, p: 3.2, c: 4.8, emoji: '🥛' },
+  '燕麦奶': { kcal: 45, p: 1, c: 7, emoji: '🥛' }, '苹果': { kcal: 52, p: 0.3, c: 14, emoji: '🍎' },
+  '香蕉': { kcal: 89, p: 1.1, c: 23, emoji: '🍌' }, '蓝莓': { kcal: 57, p: 0.7, c: 14, emoji: '🫐' },
+  '猕猴桃': { kcal: 61, p: 1.1, c: 15, emoji: '🥝' }, '奇亚籽': { kcal: 486, p: 17, c: 42, emoji: '🌱' },
+  '坚果': { kcal: 607, p: 20, c: 21, emoji: '🥜' }, '核桃': { kcal: 654, p: 15, c: 14, emoji: '🥜' },
+  '南瓜子': { kcal: 559, p: 30, c: 11, emoji: '🌰' }, '黑巧': { kcal: 546, p: 4.9, c: 61, emoji: '🍫' },
+  '黑巧克力': { kcal: 546, p: 4.9, c: 61, emoji: '🍫' }, '蛋白粉': { kcal: 370, p: 80, c: 5, emoji: '🥤' },
+  '乳清蛋白': { kcal: 370, p: 80, c: 5, emoji: '🥤' }, '鹰嘴豆': { kcal: 164, p: 8.9, c: 27, emoji: '🫘' },
+  '小米粥': { kcal: 46, p: 1.4, c: 9.5, emoji: '🍚' }, '红枣': { kcal: 277, p: 1.8, c: 75, emoji: '🟤' },
+  '鸡腿肉': { kcal: 181, p: 24, c: 0, emoji: '🍗' }, '花生酱': { kcal: 588, p: 25, c: 20, emoji: '🥜' },
+};
+
+function parseFoodEntry(text) {
+  const s = (text||'').trim(); if (!s) return null;
+  const m = s.match(/^(.+?)\s*(\d+(?:\.\d+)?)\s*(g|克|ml|个|片|根|碗|勺|茶匙|杯)?$/i);
+  if (!m) return null;
+  const name = m[1].trim(), amt = parseFloat(m[2]), unit = (m[3]||'g').toLowerCase();
+  const food = FOOD_DB[name]; if (!food) return null;
+  let grams;
+  if (unit==='g'||unit==='克'||unit==='ml') grams = amt;
+  else if (unit==='个'||unit==='片') {
+    const pieceG = {'鸡蛋':50,'水煮蛋':50,'煎蛋':50,'吐司':30,'全麦吐司':30,'苹果':180,'香蕉':120,'猕猴桃':75,'饺子':20};
+    grams = (pieceG[name]||50) * amt;
+  } else if (unit==='根') grams = (name==='香蕉'?120:30) * amt;
+  else if (unit==='碗') grams = 200*amt;
+  else if (unit==='勺'||unit==='茶匙') grams = 15*amt;
+  else if (unit==='杯') grams = 240*amt;
+  else grams = amt;
+  return { kcal: Math.round(food.kcal*grams/100), p: Math.round(food.p*grams/100*10)/10, c: Math.round(food.c*grams/100*10)/10, emoji: food.emoji, name, grams: Math.round(grams) };
+}
+
+function computePlanTargets(meals) {
+  let kcal=0, p=0;
+  meals.forEach(m => {
+    const k = parseInt(String(m.kcal).match(/(\d+)\s*kcal/)?.[1] || '0');
+    const pm = parseInt(String(m.kcal).match(/蛋白\s*(\d+)/)?.[1] || '0');
+    kcal += k; p += pm;
+  });
+  const c = Math.round(kcal*0.45/4);
+  if (p===0) p = 80;
+  return { kcal, p, c };
+}
+
+function today() { return dateStr(new Date()); }
+function dateStr(d) { return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function parseDate(s) { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); }
+function daysBetween(d1,d2) { return Math.floor((parseDate(d2)-parseDate(d1))/86400000); }
+function addDays(ds,n) { const d = parseDate(ds); d.setDate(d.getDate()+n); return dateStr(d); }
+function getCycleDay(state, ds) { if (!state.cycleStart) return null; const diff = daysBetween(state.cycleStart, ds); if (diff<0) return null; return (diff%4)+1; }
+function getPeriodDay(state, ds) { if (!state.periodMode||!state.periodStart) return null; const diff = daysBetween(state.periodStart, ds); if (diff<0||diff>4) return null; return diff+1; }
+
+// 周次 mod variants — 实现按周轮换
+function getWeekIndex(ds) {
+  const d = parseDate(ds);
+  const start = new Date(d.getFullYear(), 0, 1);
+  return Math.floor((d - start) / (7*86400000));
+}
+function resolveExercises(exercises, ds) {
+  const wi = getWeekIndex(ds);
+  return exercises.map(ex => {
+    if (!ex.variants || ex.variants.length<=1) return { ...ex, name: ex.name };
+    const pick = ex.variants[wi % ex.variants.length];
+    return { ...ex, name: pick, baseName: ex.name, variantInfo: ex.variants.length>1 ? `本周第 ${wi%ex.variants.length+1}/${ex.variants.length} 个变式` : null };
+  });
+}
+
+function getPlanForDate(state, ds) {
+  const pd = getPeriodDay(state, ds), cd = getCycleDay(state, ds);
+  if (pd) {
+    const pp = PERIOD_PLAN[pd];
+    if (pp.exercises) return { kind:'period', periodDay:pd, theme:pp.name, tag:pp.tag, sub:'经期方案', accent:'blossom', exercises:pp.exercises, tip:pp.tip };
+    const base = CYCLE[pp.normalDay];
+    return { kind:'period', periodDay:pd, theme:pp.name, tag:pp.tag, sub:`参考 ${base.theme}日 · 重量降 20%`, accent:'blossom', exercises:resolveExercises(base.exercises, ds), tip:pp.tip, cardio:base.cardio };
+  }
+  if (cd) {
+    const c = CYCLE[cd];
+    return { kind:'cycle', cycleDay:cd, theme:c.theme, tag:c.tag, sub:c.sub, accent:c.accent, exercises:resolveExercises(c.exercises, ds), cardio:c.cardio };
+  }
+  return null;
+}
+
+function getWeekBounds(ds) { const d = parseDate(ds); const start = new Date(d); start.setDate(d.getDate()-d.getDay()); return { startStr: dateStr(start) }; }
+function getWeekStats(state, refDate) {
+  const { startStr } = getWeekBounds(refDate);
+  let total=0, done=0;
+  for (let i=0;i<7;i++) { const ds = addDays(startStr,i); const pd = getPeriodDay(state,ds); const cd = getCycleDay(state,ds); if (pd||(cd&&cd!==4)) total++; const rec = state.workouts[ds]; if (rec&&rec.completed&&rec.completed.length>0) done++; }
+  return { total, done };
+}
+function getStreak(state) {
+  let d = today(), s = 0, guard = 0;
+  while (guard++<400) {
+    const cd = getCycleDay(state,d), pd = getPeriodDay(state,d), rec = state.workouts[d];
+    if (cd===4 && !pd) { d = addDays(d,-1); continue; }
+    if (rec&&rec.completed&&rec.completed.length>0) { s++; d = addDays(d,-1); } else break;
+  }
+  return s;
+}
+function getStatsRange(state, startD, endD) {
+  let plannedDays=0, doneDays=0, done=0;
+  let d = startD;
+  while (d<=endD) {
+    const cd = getCycleDay(state,d), pd = getPeriodDay(state,d);
+    if (pd||(cd&&cd!==4)) plannedDays++;
+    const rec = state.workouts[d];
+    if (rec&&rec.completed&&rec.completed.length>0) { doneDays++; done += rec.completed.length; }
+    d = addDays(d,1);
+  }
+  return { plannedDays, doneDays, done };
+}
+
+// 种子数据 - 给原型展示历史和趋势
+function seedDemoIfEmpty(state) {
+  if (state.cycleStart) return state;
+  const td = today();
+  state.cycleStart = addDays(td, -20);
+  for (let i=1;i<=20;i++) {
+    const ds = addDays(td,-i), cd = getCycleDay(state,ds);
+    if (cd&&cd!==4&&Math.random()>0.2) {
+      const planLen = CYCLE[cd].exercises.length;
+      const completed = []; const count = Math.random()>0.2?planLen:Math.floor(planLen*0.6);
+      for (let j=0;j<count;j++) completed.push(j);
+      state.workouts[ds] = { completed, notes: '', weights: {} };
+    }
+  }
+  // body data 用 Summer 真实数据为基准 (47.1kg, 27.4% fat)
+  for (let i=28;i>=0;i-=2) {
+    const ds = addDays(td,-i);
+    state.body.push({
+      date: ds,
+      weight: +(47.1 - i*0.05 + (Math.random()-0.5)*0.3).toFixed(1),
+      fat: +(27.4 - i*0.04 + (Math.random()-0.5)*0.2).toFixed(1),
+      smm: +(18.5 + i*0.02).toFixed(1),
+      waist: +(70 - i*0.05).toFixed(1),
+      thigh: +(54 + i*0.01).toFixed(1),
+      hip: +(92).toFixed(1),
+      bust: +(86).toFixed(1),
+      arm: +(27.5).toFixed(1),
+    });
+  }
+  state.meals[td] = { logs: [
+    { time: '07:40', text: '水煮蛋 2 个 + 燕麦 + 蓝莓', kcal: 350, p: 28, c: 35 },
+    { time: '12:30', text: '鸡胸肉 120g', kcal: 198, p: 37, c: 0 },
+  ], notes: '' };
+  return state;
+}
+</script>
+
+<script type="text/babel">
+// ───── DESIGN TOKENS + UI PRIMITIVES ─────
+const ACCENTS = {
+  coral:    { bg:'#FF5C39', fg:'#0A0A0A', grad:'linear-gradient(135deg, #FF8A5B 0%, #FF5C39 50%, #E8391B 100%)' },
+  electric: { bg:'#D4FF3A', fg:'#0A0A0A', grad:'linear-gradient(135deg, #EBFF7A 0%, #D4FF3A 50%, #A8D400 100%)' },
+  violet:   { bg:'#7B5BFF', fg:'#FFFFFF', grad:'linear-gradient(135deg, #A48CFF 0%, #7B5BFF 50%, #5538E0 100%)' },
+  lime:     { bg:'#2DD4A7', fg:'#0A0A0A', grad:'linear-gradient(135deg, #6EEAC4 0%, #2DD4A7 50%, #0FA280 100%)' },
+  blossom:  { bg:'#FF7AB6', fg:'#0A0A0A', grad:'linear-gradient(135deg, #FFA9CE 0%, #FF7AB6 50%, #E8508F 100%)' },
+};
+const T = { ink:'#0A0A0A', ink2:'#1A1A1A', muted:'#6B6B6B', faint:'#A3A3A3', hair:'#EDEDED', hair2:'#F3F3F3', canvas:'#F6F5F2', card:'#FFFFFF', surface:'#FFFFFF', accent:'#FF5C39', black:'#0A0A0A' };
+
+function Icon({ name, size=24, color='currentColor', stroke=2 }) {
+  const p = { width:size, height:size, viewBox:'0 0 24 24', fill:'none', stroke:color, strokeWidth:stroke, strokeLinecap:'round', strokeLinejoin:'round' };
+  switch (name) {
+    case 'flame':    return <svg {...p}><path d="M12 2s4 4 4 8a4 4 0 0 1-8 0c0-1.5 1-3 1-3S8 9 8 11a6 6 0 0 0 12 0c0-5-4-8-4-8s-1 3-4 3c-3 0-4-4-4-4Z"/></svg>;
+    case 'chevL':    return <svg {...p}><path d="M15 18l-6-6 6-6"/></svg>;
+    case 'chevR':    return <svg {...p}><path d="M9 6l6 6-6 6"/></svg>;
+    case 'check':    return <svg {...p}><path d="M5 12l5 5L20 7"/></svg>;
+    case 'plus':     return <svg {...p}><path d="M12 5v14M5 12h14"/></svg>;
+    case 'minus':    return <svg {...p}><path d="M5 12h14"/></svg>;
+    case 'bolt':     return <svg {...p}><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8Z"/></svg>;
+    case 'calendar': return <svg {...p}><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>;
+    case 'meal':     return <svg {...p}><path d="M4 4v7a4 4 0 0 0 4 4v6M8 4v7M20 4c-2 0-3 2-3 5s1 5 3 5v6"/></svg>;
+    case 'chart':    return <svg {...p}><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>;
+    case 'ruler':    return <svg {...p}><path d="M3 12l9-9 9 9-9 9-9-9Z"/><path d="M8 8l2 2M11 11l2 2M14 14l2 2"/></svg>;
+    case 'x':        return <svg {...p}><path d="M6 6l12 12M18 6l-12 12"/></svg>;
+    case 'camera':   return <svg {...p}><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z"/><circle cx="12" cy="13" r="4"/></svg>;
+    case 'sparkle':  return <svg {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg>;
+    case 'dumbbell': return <svg {...p}><path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12"/></svg>;
+    case 'droplet':  return <svg {...p}><path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12Z"/></svg>;
+    case 'shuffle':  return <svg {...p}><path d="M3 17h2.6a4 4 0 0 0 3.2-1.6L13 11l4.2-4.4A4 4 0 0 1 20.4 5H22M22 5l-3-3M22 5l-3 3M3 7h2.6a4 4 0 0 1 3.2 1.6L11 11M22 17h-1.6a4 4 0 0 1-3.2-1.6L15 13M22 17l-3-3M22 17l-3 3"/></svg>;
+    default: return null;
+  }
+}
+
+function Ring({ pct, size=56, stroke=5, color, track='#EFEFEF' }) {
+  const r=(size-stroke)/2, c=2*Math.PI*r, off = c-(pct/100)*c;
+  return (
+    <svg width={size} height={size} style={{display:'block'}}>
+      <circle cx={size/2} cy={size/2} r={r} stroke={track} strokeWidth={stroke} fill="none"/>
+      <circle cx={size/2} cy={size/2} r={r} stroke={color||T.accent} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={off} transform={`rotate(-90 ${size/2} ${size/2})`} style={{transition:'stroke-dashoffset 500ms cubic-bezier(.4,.14,.3,1)'}}/>
+    </svg>
+  );
+}
+
+function BigNum({ value, unit, size=64, weight=800 }) {
+  return (
+    <div style={{display:'flex', alignItems:'baseline', gap:6, lineHeight:0.9}}>
+      <span style={{fontFamily:'"Inter Tight", system-ui', fontSize:size, fontWeight:weight, letterSpacing:'-0.04em', fontVariantNumeric:'tabular-nums'}}>{value}</span>
+      {unit && <span style={{fontSize:size*0.22, fontWeight:600, opacity:0.65, letterSpacing:'0.02em', textTransform:'uppercase'}}>{unit}</span>}
+    </div>
+  );
+}
+
+function Card({ children, style }) {
+  return <div style={{background:T.card, borderRadius:20, padding:18, border:`1px solid ${T.hair}`, boxShadow:'0 1px 0 rgba(0,0,0,0.02)', ...style}}>{children}</div>;
+}
+
+function SectionLabel({ children, right }) {
+  return (
+    <div style={{display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom:10, padding:'0 4px'}}>
+      <div style={{fontSize:11, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:T.muted}}>{children}</div>
+      {right}
+    </div>
+  );
+}
+
+function useToast() {
+  const [msg, setMsg] = React.useState(null);
+  const show = (m) => { setMsg(m); clearTimeout(show._t); show._t = setTimeout(()=>setMsg(null), 1600); };
+  const node = msg && (
+    <div style={{position:'absolute', bottom:100, left:'50%', transform:'translateX(-50%)', background:T.black, color:'#fff', padding:'10px 18px', borderRadius:999, fontSize:13, fontWeight:600, zIndex:200, boxShadow:'0 8px 24px rgba(0,0,0,0.3)', animation:'toastIn 180ms ease-out'}}>{msg}</div>
+  );
+  return [node, show];
+}
+</script>
+
+<script type="text/babel">
+// ───── DATE NAV + WEEK STRIP ─────
+function DateNav({ viewDate, setViewDate }) {
+  const td = today();
+  const diff = daysBetween(td, viewDate);
+  const dt = parseDate(viewDate);
+  const dow = ['SUN','MON','TUE','WED','THU','FRI','SAT'][dt.getDay()];
+  let sub = ''; if (diff===0) sub='今天'; else if (diff===1) sub='明天'; else if (diff===-1) sub='昨天'; else if (diff>0) sub=`${diff} 天后`; else sub=`${-diff} 天前`;
+
+  const btn = (dir, icon) => (
+    <button onClick={()=>setViewDate(addDays(viewDate, dir))} style={{width:40, height:40, borderRadius:12, background:'#fff', border:`1px solid ${T.hair}`, display:'flex', alignItems:'center', justifyContent:'center', color:T.ink, cursor:'pointer', padding:0}}>{icon}</button>
+  );
+  return (
+    <div style={{display:'flex', alignItems:'center', gap:10, padding:'0 20px', marginBottom:16}}>
+      {btn(-1, <Icon name="chevL" size={18}/>)}
+      <div style={{flex:1, textAlign:'center', position:'relative'}}>
+        <div style={{fontSize:10, fontWeight:700, letterSpacing:'0.18em', color:T.faint}}>{dow}</div>
+        <div style={{fontSize:17, fontWeight:700, color:T.ink, fontFamily:'"Inter Tight", system-ui', letterSpacing:'-0.01em', marginTop:1}}>{dt.getMonth()+1}月{dt.getDate()}日 · {sub}</div>
+        <input type="date" value={viewDate} onChange={e=>setViewDate(e.target.value)} style={{position:'absolute', inset:0, opacity:0, cursor:'pointer', border:'none'}}/>
+      </div>
+      {btn(1, <Icon name="chevR" size={18}/>)}
+      {diff!==0 && (<button onClick={()=>setViewDate(td)} style={{height:40, padding:'0 14px', borderRadius:12, border:'none', background:T.black, color:'#fff', fontSize:12, fontWeight:700, letterSpacing:'0.08em', cursor:'pointer'}}>TODAY</button>)}
+    </div>
+  );
+}
+
+function WeekStrip({ state, viewDate, setViewDate }) {
+  const { startStr } = getWeekBounds(viewDate);
+  const days = Array.from({length:7}, (_,i)=>addDays(startStr,i));
+  const dowCn = ['日','一','二','三','四','五','六'];
+  return (
+    <div style={{display:'grid', gridTemplateColumns:'repeat(7, 1fr)', gap:6, padding:'0 20px', marginBottom:20}}>
+      {days.map(ds=>{
+        const dt = parseDate(ds), cd = getCycleDay(state,ds), pd = getPeriodDay(state,ds);
+        const rec = state.workouts[ds], isDone = rec&&rec.completed&&rec.completed.length>0;
+        const isViewed = ds===viewDate, isTd = ds===today();
+        let accent = null;
+        if (pd) accent = ACCENTS.blossom; else if (cd) accent = ACCENTS[CYCLE[cd].accent];
+        const bg = isViewed?T.black:(isDone&&accent?accent.bg:'#fff'), fg = isViewed?'#fff':(isDone&&accent?accent.fg:T.ink), border = isViewed?T.black:(isDone?'transparent':T.hair);
+        return (
+          <button key={ds} onClick={()=>setViewDate(ds)} style={{aspectRatio:'0.85', borderRadius:14, background:bg, color:fg, border:`1.5px solid ${border}`, padding:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', cursor:'pointer', position:'relative', transition:'all 160ms ease'}}>
+            <div style={{fontSize:9, fontWeight:700, opacity:0.7, letterSpacing:'0.1em'}}>{dowCn[dt.getDay()]}</div>
+            <div style={{fontSize:19, fontWeight:800, marginTop:1, fontFamily:'"Inter Tight", system-ui', letterSpacing:'-0.02em'}}>{dt.getDate()}</div>
+            {isTd && !isViewed && (<div style={{width:4, height:4, borderRadius:2, background:T.accent, marginTop:3}}/>)}
+            {isDone && (<div style={{position:'absolute', top:5, right:5, width:12, height:12, borderRadius:6, background:isViewed?'#fff':'rgba(0,0,0,0.9)', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="check" size={8} color={isViewed?T.black:'#fff'} stroke={3.5}/></div>)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+</script>
+
+<script type="text/babel">
+// ───── TODAY VIEW ─────
+function TodayView({ state, setState, viewDate, setViewDate, toast }) {
+  const plan = getPlanForDate(state, viewDate);
+  const td = today(), isFuture = viewDate>td, isPast = viewDate<td;
+  const streak = getStreak(state), weekStats = getWeekStats(state, viewDate);
+  const [expanded, setExpanded] = React.useState(null);
+
+  if (!plan) {
+    return (
+      <div>
+        <DateNav viewDate={viewDate} setViewDate={setViewDate}/>
+        <div style={{padding:'0 20px'}}>
+          <Card>
+            <div style={{fontSize:15, fontWeight:700, marginBottom:6}}>未设置训练起始日</div>
+            <div style={{fontSize:13, color:T.muted, lineHeight:1.6}}>请到"数据"页设置 Day 1（推日 · 胸肩三头）从哪天开始,之后会自动按 4 天循环推进:推 / 拉 / 腿 / 休息。</div>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+  const rec = state.workouts[viewDate] || { completed:[], notes:'', weights:{} };
+  const exercises = plan.exercises;
+  const doneCount = (rec.completed||[]).filter(i=>i<exercises.length).length;
+  const pct = Math.round(doneCount/exercises.length*100);
+  const accent = ACCENTS[plan.accent];
+
+  const toggleEx = (i) => { const r = {...(state.workouts[viewDate]||{completed:[], notes:'', weights:{}})}; r.completed = r.completed?[...r.completed]:[]; if (r.completed.includes(i)) r.completed = r.completed.filter(x=>x!==i); else r.completed.push(i); setState({...state, workouts:{...state.workouts, [viewDate]:r}}); };
+  const setWeight = (i,v) => { const r = {...(state.workouts[viewDate]||{completed:[], notes:'', weights:{}})}; r.weights = {...(r.weights||{}), [i]:v}; setState({...state, workouts:{...state.workouts, [viewDate]:r}}); };
+  const markAll = () => { const r = {...(state.workouts[viewDate]||{completed:[], notes:''})}; r.completed = exercises.map((_,i)=>i); setState({...state, workouts:{...state.workouts, [viewDate]:r}}); toast('已全部打卡 💪'); };
+  const saveNotes = (v) => { const r = {...(state.workouts[viewDate]||{completed:[], notes:''}), notes:v}; setState({...state, workouts:{...state.workouts, [viewDate]:r}}); };
+
+  const dayLabel = plan.kind==='period' ? `PERIOD · D${plan.periodDay}` : `DAY ${plan.cycleDay} · ${plan.tag}`;
+
+  return (
+    <div>
+      <DateNav viewDate={viewDate} setViewDate={setViewDate}/>
+      <div style={{padding:'0 20px', marginBottom:20}}>
+        <div style={{position:'relative', overflow:'hidden', borderRadius:26, padding:'22px 22px 24px', background:accent.grad, color:accent.fg, minHeight:220, boxShadow:`0 18px 40px -18px ${accent.bg}`}}>
+          <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start'}}>
+            <div>
+              <div style={{display:'inline-flex', alignItems:'center', gap:6, padding:'5px 10px', borderRadius:999, background:'rgba(0,0,0,0.12)', backdropFilter:'blur(8px)', fontSize:10, fontWeight:800, letterSpacing:'0.14em'}}>
+                <span style={{width:5, height:5, borderRadius:3, background:accent.fg}}/>{dayLabel}
+              </div>
+              <div style={{marginTop:14, fontFamily:'"Inter Tight", system-ui', fontSize:44, fontWeight:800, letterSpacing:'-0.035em', lineHeight:0.95}}>{plan.theme}</div>
+              <div style={{fontSize:13, fontWeight:600, opacity:0.75, marginTop:6}}>{plan.sub}{plan.cardio?` · ${plan.cardio}`:''}</div>
+            </div>
+            <div style={{display:'flex', flexDirection:'column', alignItems:'center', padding:'10px 6px', minWidth:68}}>
+              <Ring pct={pct} size={64} stroke={5} color={accent.fg} track="rgba(0,0,0,0.15)"/>
+              <div style={{marginTop:-44, fontFamily:'"Inter Tight", system-ui', fontSize:18, fontWeight:800, letterSpacing:'-0.02em'}}>{pct}<span style={{fontSize:10}}>%</span></div>
+              <div style={{marginTop:28, fontSize:10, fontWeight:700, letterSpacing:'0.1em', opacity:0.7}}>{doneCount}/{exercises.length}</div>
+            </div>
+          </div>
+          <div style={{marginTop:22, paddingTop:16, borderTop:'1px solid rgba(0,0,0,0.12)', display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:16}}>
+            <div><div style={{fontSize:10, fontWeight:700, opacity:0.65, letterSpacing:'0.1em'}}>STREAK</div><div style={{display:'flex', alignItems:'baseline', gap:3, marginTop:4}}><Icon name="flame" size={14} stroke={2.4}/><span style={{fontFamily:'"Inter Tight", system-ui', fontSize:22, fontWeight:800, letterSpacing:'-0.02em'}}>{streak}</span><span style={{fontSize:11, opacity:0.7, fontWeight:600}}>天</span></div></div>
+            <div><div style={{fontSize:10, fontWeight:700, opacity:0.65, letterSpacing:'0.1em'}}>本周</div><div style={{display:'flex', alignItems:'baseline', gap:3, marginTop:4}}><span style={{fontFamily:'"Inter Tight", system-ui', fontSize:22, fontWeight:800, letterSpacing:'-0.02em'}}>{weekStats.done}</span><span style={{fontSize:12, opacity:0.65, fontWeight:600}}>/ {weekStats.total}</span></div></div>
+            <div><div style={{fontSize:10, fontWeight:700, opacity:0.65, letterSpacing:'0.1em'}}>动作</div><div style={{display:'flex', alignItems:'baseline', gap:3, marginTop:4}}><span style={{fontFamily:'"Inter Tight", system-ui', fontSize:22, fontWeight:800, letterSpacing:'-0.02em'}}>{exercises.length}</span><span style={{fontSize:11, opacity:0.7, fontWeight:600}}>个</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      {(isFuture||isPast) && (
+        <div style={{padding:'0 20px', marginBottom:14}}>
+          <div style={{padding:'10px 14px', borderRadius:12, background:isFuture?'#FFF7EC':'#F4F4F2', color:isFuture?'#8B5A00':T.muted, fontSize:12, fontWeight:600, display:'flex', alignItems:'center', gap:8}}>
+            <Icon name="calendar" size={14}/>{isFuture?'查看未来日期 · 可以提前准备':'查看历史 · 可以补录打卡'}
+          </div>
+        </div>
+      )}
+
+      <SectionLabel right={<span style={{fontSize:11, fontWeight:700, color:T.muted, fontFamily:'"Inter Tight", system-ui'}}>{weekStats.done}<span style={{color:T.faint}}>/{weekStats.total}</span></span>}>本周</SectionLabel>
+      <WeekStrip state={state} viewDate={viewDate} setViewDate={setViewDate}/>
+
+      <div style={{padding:'0 20px'}}>
+        <SectionLabel right={<button onClick={markAll} style={{background:'transparent', border:'none', cursor:'pointer', fontSize:11, fontWeight:700, letterSpacing:'0.08em', color:T.ink, display:'flex', alignItems:'center', gap:4}}><Icon name="check" size={12} stroke={3}/>全部完成</button>}>训练清单</SectionLabel>
+        <Card style={{padding:0}}>
+          {exercises.map((ex,i)=>{
+            const done = rec.completed&&rec.completed.includes(i);
+            const weight = (rec.weights||{})[i]||'';
+            const isOpen = expanded===i;
+            return (
+              <div key={i} style={{borderTop:i>0?`1px solid ${T.hair2}`:'none'}}>
+                <div style={{display:'flex', alignItems:'flex-start', gap:14, padding:'16px 18px'}}>
+                  <button onClick={(e)=>{e.stopPropagation(); toggleEx(i);}} style={{width:26, height:26, borderRadius:13, flexShrink:0, marginTop:1, background:done?T.black:'transparent', border:`2px solid ${done?T.black:'#D4D4D4'}`, display:'flex', alignItems:'center', justifyContent:'center', transition:'all 160ms', cursor:'pointer', padding:0}}>{done && <Icon name="check" size={14} color="#fff" stroke={3.5}/>}</button>
+                  <button onClick={()=>setExpanded(isOpen?null:i)} style={{flex:1, minWidth:0, textAlign:'left', background:'transparent', border:'none', cursor:'pointer', padding:0}}>
+                    <div style={{fontSize:15, fontWeight:700, color:done?T.faint:T.ink, textDecoration:done?'line-through':'none', letterSpacing:'-0.01em', display:'flex', alignItems:'center', gap:6, flexWrap:'wrap'}}>
+                      {ex.name}
+                      {ex.variantInfo && <span title={ex.variantInfo} style={{display:'inline-flex', alignItems:'center', gap:3, fontSize:10, fontWeight:700, color:T.accent, padding:'1px 6px', borderRadius:4, background:'rgba(255,92,57,0.10)'}}><Icon name="shuffle" size={10} stroke={2.5}/>轮替</span>}
+                    </div>
+                    <div style={{display:'flex', alignItems:'center', gap:10, marginTop:4, flexWrap:'wrap'}}>
+                      <span style={{fontSize:12, fontWeight:700, color:done?T.faint:T.ink, fontFamily:'"Inter Tight", system-ui', padding:'2px 8px', borderRadius:6, background:done?T.hair2:'#F3F2EE', whiteSpace:'nowrap'}}>{ex.set}</span>
+                      {weight && (<span style={{fontSize:12, fontWeight:700, color:T.accent, fontFamily:'"Inter Tight", system-ui', padding:'2px 8px', borderRadius:6, background:'rgba(255,92,57,0.10)', whiteSpace:'nowrap'}}>{weight} kg</span>)}
+                      <span style={{fontSize:12, color:T.muted, lineHeight:1.4}}>{ex.tip}</span>
+                    </div>
+                  </button>
+                  <div style={{fontSize:12, fontWeight:700, color:T.faint, fontFamily:'"Inter Tight", system-ui', marginTop:2, fontVariantNumeric:'tabular-nums'}}>{String(i+1).padStart(2,'0')}</div>
+                </div>
+                {isOpen && (
+                  <div style={{padding:'0 18px 16px 58px', display:'flex', alignItems:'center', gap:10}}>
+                    <span style={{fontSize:11, fontWeight:800, letterSpacing:'0.12em', color:T.muted, textTransform:'uppercase'}}>重量</span>
+                    <div style={{flex:1, display:'flex', alignItems:'center', gap:6, background:T.canvas, borderRadius:10, padding:'4px 4px 4px 10px', border:`1px solid ${T.hair}`}}>
+                      <input type="number" step="0.5" value={weight} onChange={e=>setWeight(i,e.target.value)} placeholder="0" style={{flex:1, border:'none', background:'transparent', fontSize:15, fontWeight:700, color:T.ink, fontFamily:'"Inter Tight", system-ui', outline:'none', padding:'6px 0', fontVariantNumeric:'tabular-nums'}}/>
+                      <span style={{fontSize:11, fontWeight:700, color:T.faint, paddingRight:4}}>KG</span>
+                      <button onClick={()=>setWeight(i,Math.max(0,(parseFloat(weight)||0)-2.5))} style={{width:26, height:26, borderRadius:8, border:'none', background:'#fff', color:T.ink, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="minus" size={12} stroke={2.4}/></button>
+                      <button onClick={()=>setWeight(i,(parseFloat(weight)||0)+2.5)} style={{width:26, height:26, borderRadius:8, border:'none', background:T.black, color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="plus" size={12} stroke={2.4}/></button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </Card>
+
+        <div style={{marginTop:14}}>
+          <SectionLabel>训练笔记</SectionLabel>
+          <textarea value={rec.notes||''} onChange={e=>saveNotes(e.target.value)} placeholder="今日感受 / 使用重量..." style={{width:'100%', minHeight:70, padding:14, borderRadius:16, border:`1px solid ${T.hair}`, background:'#fff', fontSize:13, fontFamily:'inherit', resize:'vertical', color:T.ink, outline:'none', lineHeight:1.5}}/>
+        </div>
+
+        {plan.tip && (
+          <div style={{marginTop:14, padding:'14px 16px', borderRadius:14, background:'#FFF6F0', borderLeft:`3px solid ${T.accent}`, fontSize:12, color:'#7A3E1F', lineHeight:1.55, fontWeight:500}}>💡 {plan.tip}</div>
+        )}
+        <div style={{height:100}}/>
+      </div>
+    </div>
+  );
+}
+</script>
+
+<script type="text/babel">
+// ───── MEAL VIEW (with PhotoModal) ─────
+function IntakeBar({ label, actual, target, unit, color, fmt }) {
+  const pct = Math.min(100, target>0 ? (actual/target)*100 : 0);
+  const over = actual>target;
+  return (
+    <div style={{display:'flex', alignItems:'center', gap:12, padding:'8px 0'}}>
+      <span style={{fontSize:12, fontWeight:800, color:T.ink, letterSpacing:'-0.01em', minWidth:34}}>{label}</span>
+      <div style={{flex:1, height:8, borderRadius:4, background:T.hair2, overflow:'hidden', position:'relative'}}>
+        <div style={{height:'100%', width:`${pct}%`, borderRadius:4, background:over?'linear-gradient(90deg, #FF5C39, #D32F2F)':color, transition:'width 300ms ease'}}/>
+      </div>
+      <div style={{fontSize:12, fontWeight:800, color:T.ink, fontFamily:'"Inter Tight", system-ui', fontVariantNumeric:'tabular-nums', minWidth:90, textAlign:'right'}}>
+        <span style={{color:over?'#D32F2F':T.ink}}>{fmt(actual)}</span>
+        <span style={{color:T.faint, fontWeight:700}}> / {fmt(target)}</span>
+        <span style={{color:T.faint, fontWeight:600, fontSize:10, marginLeft:3}}>{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function MealView({ state, setState, viewDate, setViewDate, toast }) {
+  const td = today();
+  const pd = getPeriodDay(state,viewDate), cd = getCycleDay(state,viewDate);
+  const plan = MEAL_PLANS[state.mealPlanSet];
+  let meals, planType, planAccent;
+  if (pd) { meals=plan.period; planType='经期方案'; planAccent=ACCENTS.blossom; }
+  else if (cd===4) { meals=plan.rest; planType='休息日'; planAccent=ACCENTS.lime; }
+  else { meals=plan.train; planType='训练日'; planAccent=ACCENTS.coral; }
+
+  const rec = state.meals[viewDate] || { logs:[], notes:'' };
+  const [time, setTime] = React.useState(()=>{ const n=new Date(); return String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'); });
+  const [text, setText] = React.useState('');
+  const [photoOpen, setPhotoOpen] = React.useState(false);
+  const [photoPhase, setPhotoPhase] = React.useState('capture');
+  const [photoUrl, setPhotoUrl] = React.useState('');
+  const [photoItems, setPhotoItems] = React.useState([]);
+  const fileRef = React.useRef(null);
+
+  // Mock 识别 (HTML 预览版,小程序版用真实 4 路 API)
+  const MOCK_FOODS = [
+    { emoji:'🥟', name:'饺子', g:150, kcal:360, p:15, c:45, ai:true, conf:92 },
+    { emoji:'🍤', name:'虾仁', g:100, kcal:99, p:24, c:0, ai:true, conf:88 },
+    { emoji:'🥬', name:'绿叶菜', g:100, kcal:25, p:2, c:4, ai:false, conf:75 },
+  ];
+
+  const onPickPhoto = (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    setPhotoUrl(URL.createObjectURL(f)); setPhotoPhase('scanning');
+    setTimeout(()=>{ setPhotoItems(MOCK_FOODS.map(x=>({...x, checked:true, _orig:{g:x.g, kcal:x.kcal, p:x.p, c:x.c}}))); setPhotoPhase('result'); }, 1800);
+  };
+  const openPhoto = () => { setPhotoPhase('capture'); setPhotoUrl(''); setPhotoItems([]); setPhotoOpen(true); setTimeout(()=>fileRef.current?.click(), 50); };
+  const retryPhoto = () => { setPhotoPhase('capture'); setPhotoUrl(''); setPhotoItems([]); setTimeout(()=>fileRef.current?.click(), 50); };
+  const confirmPhoto = () => {
+    const picked = photoItems.filter(x=>x.checked);
+    if (picked.length===0) { toast('请选择食物'); return; }
+    const entries = picked.map(p=>({ time, text:`${p.name} ${p.g}g`, kcal:p.kcal, p:p.p, c:p.c, ai:p.ai }));
+    const next = { ...rec, logs:[...(rec.logs||[]), ...entries] };
+    setState({...state, meals:{...state.meals, [viewDate]:next}});
+    setPhotoOpen(false);
+    toast(`已添加 ${picked.length} 项 · ${picked.reduce((s,x)=>s+x.kcal,0)} kcal`);
+  };
+  const photoTotals = photoItems.filter(x=>x.checked).reduce((a,x)=>({kcal:a.kcal+x.kcal, p:a.p+x.p, c:a.c+x.c}), {kcal:0, p:0, c:0});
+
+  const totalKcal = meals.reduce((s,m)=> s + parseInt(String(m.kcal).match(/\d+/)?.[0]||'0'), 0);
+  const planTargets = computePlanTargets(meals);
+  const actualTotals = (rec.logs||[]).reduce((a,l)=>({kcal:a.kcal+(l.kcal||0), p:a.p+(l.p||0), c:a.c+(l.c||0)}), {kcal:0, p:0, c:0});
+
+  const addLog = () => {
+    if (!text.trim()) { toast('请输入吃了什么'); return; }
+    const n = parseFoodEntry(text.trim());
+    const entry = { time, text:text.trim() };
+    if (n) { entry.kcal=n.kcal; entry.p=n.p; entry.c=n.c; }
+    const next = {...rec, logs:[...(rec.logs||[]), entry]};
+    setState({...state, meals:{...state.meals, [viewDate]:next}});
+    setText('');
+    toast(n?`已记录 · ${n.kcal} kcal`:'已记录（未匹配营养）');
+  };
+  const delLog = (i) => { const logs = [...rec.logs]; logs.splice(i,1); setState({...state, meals:{...state.meals, [viewDate]:{...rec, logs}}}); };
+
+  return (
+    <div>
+      <DateNav viewDate={viewDate} setViewDate={setViewDate}/>
+      <div style={{padding:'0 20px', marginBottom:20}}>
+        <div style={{borderRadius:26, padding:22, background:'#111', color:'#fff', position:'relative', overflow:'hidden'}}>
+          <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start'}}>
+            <div>
+              <div style={{display:'inline-flex', alignItems:'center', gap:6, padding:'5px 10px', borderRadius:999, background:planAccent.bg, color:planAccent.fg, fontSize:10, fontWeight:800, letterSpacing:'0.14em'}}>{planType.toUpperCase()}</div>
+              <div style={{marginTop:14, fontFamily:'"Inter Tight", system-ui', fontSize:38, fontWeight:800, letterSpacing:'-0.035em', lineHeight:0.95}}>今日餐单</div>
+              <div style={{fontSize:13, color:'rgba(255,255,255,0.6)', marginTop:6, fontWeight:500}}>{plan.name} · {meals.length} 餐</div>
+            </div>
+            <div style={{textAlign:'right'}}>
+              <BigNum value={totalKcal} size={40}/>
+              <div style={{fontSize:10, fontWeight:700, letterSpacing:'0.14em', opacity:0.6, marginTop:4}}>TOTAL KCAL</div>
+            </div>
+          </div>
+          <div style={{marginTop:22, display:'flex', gap:4, padding:4, borderRadius:14, background:'rgba(255,255,255,0.08)'}}>
+            {['A','B'].map(s=>(
+              <button key={s} onClick={()=>setState({...state, mealPlanSet:s})} style={{flex:1, padding:'10px 0', borderRadius:10, border:'none', cursor:'pointer', background:state.mealPlanSet===s?'#fff':'transparent', color:state.mealPlanSet===s?T.ink:'rgba(255,255,255,0.7)', fontSize:13, fontWeight:700, letterSpacing:'-0.01em', transition:'all 160ms'}}>{MEAL_PLANS[s].name}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div style={{padding:'0 20px'}}>
+        <SectionLabel>今日计划</SectionLabel>
+        <div style={{position:'relative'}}>
+          <div style={{position:'absolute', left:36, top:12, bottom:12, width:2, background:T.hair}}/>
+          {meals.map((m,i)=>(
+            <div key={i} style={{display:'flex', gap:16, alignItems:'flex-start', marginBottom:i<meals.length-1?14:0, position:'relative'}}>
+              <div style={{width:74, flexShrink:0, textAlign:'right', fontFamily:'"Inter Tight", system-ui', fontSize:15, fontWeight:700, color:T.ink, letterSpacing:'-0.02em', fontVariantNumeric:'tabular-nums', paddingTop:12}}>{m.time}</div>
+              <div style={{width:12, height:12, borderRadius:6, flexShrink:0, background:'#fff', border:`2px solid ${T.ink}`, marginTop:16, position:'relative', zIndex:1}}/>
+              <div style={{flex:1, padding:14, borderRadius:16, background:'#fff', border:`1px solid ${T.hair}`}}>
+                <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:6}}>
+                  <span style={{fontSize:10, fontWeight:800, letterSpacing:'0.12em', color:T.muted, textTransform:'uppercase'}}>{m.tag}</span>
+                  <span style={{fontSize:11, fontWeight:700, color:T.muted, fontFamily:'"Inter Tight", system-ui'}}>{m.kcal}</span>
+                </div>
+                <div style={{fontSize:13, lineHeight:1.55, color:T.ink, fontWeight:500}}>{m.text}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{marginTop:22}}>
+          <SectionLabel right={<span style={{fontSize:11, fontWeight:700, color:T.muted, fontFamily:'"Inter Tight", system-ui'}}>{rec.logs.length} 条</span>}>今日摄入 vs 计划</SectionLabel>
+          <Card>
+            <IntakeBar label="热量" actual={actualTotals.kcal} target={planTargets.kcal} unit="kcal" color="#FF5C39" fmt={n=>Math.round(n)}/>
+            <IntakeBar label="蛋白" actual={actualTotals.p} target={planTargets.p} unit="g" color="#16a34a" fmt={n=>(Math.round(n*10)/10).toFixed(1)}/>
+            <IntakeBar label="碳水" actual={actualTotals.c} target={planTargets.c} unit="g" color="#2E7BFF" fmt={n=>(Math.round(n*10)/10).toFixed(1)}/>
+            <div style={{marginTop:10, padding:'10px 12px', borderRadius:10, background:'rgba(46,123,255,0.06)', fontSize:11, color:T.muted, lineHeight:1.55, fontWeight:500, display:'flex', gap:8, alignItems:'flex-start'}}>
+              <span style={{color:'#F5A524'}}>💡</span><span>输入食物名会自动匹配营养（约 50 种常见食物）。也可以用下方 📷 拍照识别快速记录。</span>
+            </div>
+          </Card>
+        </div>
+
+        <div style={{marginTop:22}}>
+          <SectionLabel right={<span style={{fontSize:11, fontWeight:700, color:T.muted, fontFamily:'"Inter Tight", system-ui'}}>{rec.logs.length} 条</span>}>进食记录</SectionLabel>
+          <Card>
+            <div style={{display:'flex', gap:8, marginBottom:10}}>
+              <input value={time} onChange={e=>setTime(e.target.value)} placeholder="12:30" style={{width:72, padding:'10px 12px', border:`1px solid ${T.hair}`, borderRadius:12, background:T.canvas, fontSize:13, fontFamily:'inherit', fontWeight:600, outline:'none'}}/>
+              <input value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addLog()} placeholder="如:鸡胸肉 120g" style={{flex:1, padding:'10px 12px', border:`1px solid ${T.hair}`, borderRadius:12, background:T.canvas, fontSize:13, fontFamily:'inherit', outline:'none'}}/>
+              <button onClick={openPhoto} title="拍照识别" style={{width:40, height:40, borderRadius:12, border:`1px solid ${T.hair}`, background:T.canvas, color:T.ink, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0}}><Icon name="camera" size={18} stroke={2.2}/></button>
+              <button onClick={addLog} style={{width:40, height:40, borderRadius:12, border:'none', background:T.black, color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0}}><Icon name="plus" size={18} stroke={2.4}/></button>
+            </div>
+            {rec.logs.length===0 ? (
+              <div style={{fontSize:12, color:T.faint, padding:'8px 0', textAlign:'center'}}>还没有记录</div>
+            ) : rec.logs.map((l,i)=>(
+              <div key={i} style={{display:'flex', alignItems:'flex-start', gap:10, padding:'12px 0', borderTop:i>0?`1px solid ${T.hair2}`:'none'}}>
+                <span style={{fontSize:12, fontWeight:700, color:T.ink, fontFamily:'"Inter Tight", system-ui', minWidth:44, marginTop:2, fontVariantNumeric:'tabular-nums'}}>{l.time}</span>
+                <div style={{flex:1, minWidth:0}}>
+                  <div style={{display:'flex', alignItems:'center', gap:6, flexWrap:'wrap'}}>
+                    <span style={{fontSize:13, fontWeight:600, color:T.ink, letterSpacing:'-0.01em'}}>{l.text}</span>
+                    {l.ai && (<span style={{fontSize:9, fontWeight:800, color:'#fff', padding:'1px 5px', borderRadius:3, background:T.accent, letterSpacing:'0.02em'}}>AI</span>)}
+                  </div>
+                  {(l.kcal!=null) ? (
+                    <div style={{marginTop:4, fontSize:11, color:T.muted, fontFamily:'"Inter Tight", system-ui', fontWeight:600}}>
+                      <span style={{color:T.accent, fontWeight:800}}>{l.kcal} kcal</span><span style={{color:T.hair, margin:'0 6px'}}>·</span>蛋白 <b style={{color:T.ink2}}>{l.p||0}</b>g<span style={{color:T.hair, margin:'0 6px'}}>·</span>碳水 <b style={{color:T.ink2}}>{l.c||0}</b>g
+                    </div>
+                  ) : (<div style={{marginTop:4, fontSize:11, color:T.faint, fontWeight:500}}>未匹配营养 · 可重新输入如「鸡胸 120g」</div>)}
+                </div>
+                <button onClick={()=>delLog(i)} style={{width:24, height:24, borderRadius:12, border:'none', background:T.hair2, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, marginTop:2}}><Icon name="x" size={12} color={T.muted} stroke={2.5}/></button>
+              </div>
+            ))}
+          </Card>
+        </div>
+        <div style={{height:100}}/>
+      </div>
+
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={onPickPhoto} style={{display:'none'}}/>
+      {photoOpen && (<PhotoModal phase={photoPhase} url={photoUrl} items={photoItems} setItems={setPhotoItems} totals={photoTotals} onClose={()=>setPhotoOpen(false)} onRetry={retryPhoto} onConfirm={confirmPhoto} onPick={()=>fileRef.current?.click()}/>)}
+    </div>
+  );
+}
+
+function PhotoModal({ phase, url, items, setItems, totals, onClose, onRetry, onConfirm, onPick }) {
+  const toggle = (i) => { const next=[...items]; next[i]={...next[i], checked:!next[i].checked}; setItems(next); };
+  const changeName = (i,v) => { const next=[...items]; next[i]={...next[i], name:v}; setItems(next); };
+  const changeG = (i,v) => {
+    const next=[...items]; const g=Math.max(0,parseInt(v)||0);
+    const orig = next[i]._orig||{g:next[i].g, kcal:next[i].kcal, p:next[i].p, c:next[i].c};
+    next[i]={...next[i], g, kcal:Math.round(orig.kcal*g/orig.g), p:Math.round(orig.p*g/orig.g*10)/10, c:Math.round(orig.c*g/orig.g*10)/10, _orig:orig};
+    setItems(next);
+  };
+  return (
+    <div style={{position:'absolute', inset:0, background:'rgba(10,10,10,0.55)', zIndex:50, display:'flex', alignItems:'flex-end', justifyContent:'stretch', animation:'fadeIn 180ms ease'}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{background:T.surface, width:'100%', maxHeight:'90%', borderTopLeftRadius:24, borderTopRightRadius:24, overflow:'hidden', display:'flex', flexDirection:'column', animation:'slideUp 240ms cubic-bezier(.2,.8,.2,1)'}}>
+        <div style={{padding:'10px 0 0', display:'flex', justifyContent:'center'}}><div style={{width:40, height:4, borderRadius:2, background:T.hair2}}/></div>
+        <div style={{padding:'14px 20px 12px', display:'flex', alignItems:'center', gap:10, borderBottom:`1px solid ${T.hair2}`}}>
+          <div style={{width:34, height:34, borderRadius:10, background:T.black, color:'#fff', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="camera" size={18} color="#fff" stroke={2.2}/></div>
+          <div style={{flex:1}}>
+            <div style={{fontSize:15, fontWeight:800, color:T.ink, letterSpacing:'-0.01em'}}>拍照识别</div>
+            <div style={{fontSize:11, fontWeight:600, color:T.muted, marginTop:1}}>
+              {phase==='capture'&&'选择或拍摄一张食物照片'}
+              {phase==='scanning'&&'识别中 · 大约 5-8 秒'}
+              {phase==='result'&&`识别到 ${items.length} 项 · 可调整分量`}
+            </div>
+          </div>
+          <button onClick={onClose} style={{width:32, height:32, borderRadius:16, border:'none', background:T.hair2, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="x" size={14} color={T.muted} stroke={2.5}/></button>
+        </div>
+        <div style={{flex:1, overflowY:'auto'}}>
+          <div style={{padding:'14px 20px 0'}}>
+            <div style={{width:'100%', aspectRatio:'16/10', borderRadius:16, overflow:'hidden', background:'#111', position:'relative', border:`1px solid ${T.hair2}`}}>
+              {url ? (<img src={url} alt="" style={{width:'100%', height:'100%', objectFit:'cover'}}/>) : (
+                <div style={{width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center', background:'linear-gradient(135deg, #2a2a2a 0%, #0a0a0a 100%)', color:'rgba(255,255,255,0.4)'}}><Icon name="camera" size={32} color="rgba(255,255,255,0.3)" stroke={1.6}/></div>
+              )}
+              {phase==='scanning' && <ScanningOverlay/>}
+            </div>
+          </div>
+          {phase==='capture' && (
+            <div style={{padding:'14px 20px 20px'}}>
+              <button onClick={onPick} style={{width:'100%', padding:16, borderRadius:14, border:'none', background:T.black, color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8, fontSize:14, fontWeight:800, letterSpacing:'-0.01em'}}><Icon name="camera" size={18} color="#fff" stroke={2.2}/>选择照片</button>
+              <div style={{marginTop:12, padding:12, borderRadius:12, background:'rgba(255,92,57,0.08)', display:'flex', gap:10, alignItems:'flex-start'}}>
+                <Icon name="sparkle" size={16} color={T.accent} stroke={2.2}/>
+                <div style={{fontSize:12, color:T.ink, lineHeight:1.5, fontWeight:500}}>AI 会识别盘中食物并估算分量 · 带 <b style={{color:T.accent}}>AI估重</b> 的较准,其他可手动调整名称和重量</div>
+              </div>
+            </div>
+          )}
+          {phase==='scanning' && (
+            <div style={{padding:20, display:'flex', flexDirection:'column', gap:10}}>
+              {[0,1,2].map(i=>(
+                <div key={i} style={{display:'flex', alignItems:'center', gap:12, padding:14, borderRadius:12, background:T.canvas}}>
+                  <div style={{width:34, height:34, borderRadius:10, background:T.hair2, animation:'pulse 1.2s ease-in-out infinite', animationDelay:`${i*0.15}s`}}/>
+                  <div style={{flex:1}}>
+                    <div style={{height:10, width:'55%', borderRadius:5, background:T.hair2, animation:'pulse 1.2s ease-in-out infinite', animationDelay:`${i*0.15+0.1}s`}}/>
+                    <div style={{height:8, width:'35%', borderRadius:4, background:T.hair2, marginTop:6, animation:'pulse 1.2s ease-in-out infinite', animationDelay:`${i*0.15+0.2}s`}}/>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {phase==='result' && (
+            <div style={{padding:'14px 20px 4px'}}>
+              {items.map((it,i)=>(
+                <div key={i} style={{display:'flex', alignItems:'center', gap:12, padding:'12px 0', borderBottom:i<items.length-1?`1px solid ${T.hair2}`:'none', opacity:it.checked?1:0.45}}>
+                  <button onClick={()=>toggle(i)} style={{width:26, height:26, borderRadius:13, flexShrink:0, background:it.checked?'#16a34a':'transparent', border:`2px solid ${it.checked?'#16a34a':'#D4D4D4'}`, cursor:'pointer', padding:0, display:'flex', alignItems:'center', justifyContent:'center'}}>{it.checked && <Icon name="check" size={14} color="#fff" stroke={3.5}/>}</button>
+                  <div style={{fontSize:22}}>{it.emoji}</div>
+                  <div style={{flex:1, minWidth:0}}>
+                    <div style={{display:'flex', alignItems:'center', gap:6, flexWrap:'wrap'}}>
+                      <input value={it.name} onChange={e=>changeName(i,e.target.value)} style={{fontSize:14, fontWeight:800, color:T.ink, letterSpacing:'-0.01em', border:'none', borderBottom:`1px dashed ${T.hair}`, background:'transparent', outline:'none', padding:'2px 0', fontFamily:'inherit', minWidth:60, maxWidth:140}}/>
+                      <span style={{fontSize:10, fontWeight:800, color:T.muted, padding:'2px 6px', borderRadius:4, background:T.canvas, fontFamily:'"Inter Tight", system-ui'}}>{it.conf}%</span>
+                      {it.ai && (<span style={{fontSize:10, fontWeight:800, color:'#fff', padding:'2px 6px', borderRadius:4, background:T.accent, letterSpacing:'0.02em'}}>AI估重</span>)}
+                    </div>
+                    <div style={{marginTop:6, display:'flex', alignItems:'center', gap:6}}>
+                      <div style={{display:'flex', alignItems:'center', gap:4, background:T.canvas, borderRadius:8, padding:'3px 8px', border:`1px solid ${T.hair}`}}>
+                        <input type="number" value={it.g} onChange={e=>changeG(i,e.target.value)} style={{width:42, border:'none', background:'transparent', fontSize:13, fontWeight:800, color:T.ink, fontFamily:'"Inter Tight", system-ui', outline:'none', fontVariantNumeric:'tabular-nums'}}/>
+                        <span style={{fontSize:10, fontWeight:700, color:T.faint}}>G</span>
+                      </div>
+                      <span style={{fontSize:11, fontWeight:700, color:T.muted, fontFamily:'"Inter Tight", system-ui'}}><b style={{color:T.ink, fontSize:12}}>{it.kcal}</b> kcal · 蛋白 {it.p}g · 碳水 {it.c}g</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <div style={{marginTop:14, padding:'14px 16px', borderRadius:14, background:T.black, color:'#fff', display:'flex', alignItems:'center', justifyContent:'space-between'}}>
+                <div style={{fontSize:11, fontWeight:800, letterSpacing:'0.12em', color:'rgba(255,255,255,0.6)'}}>合计</div>
+                <div style={{display:'flex', alignItems:'baseline', gap:10, fontFamily:'"Inter Tight", system-ui'}}>
+                  <span style={{fontSize:24, fontWeight:900, letterSpacing:'-0.02em'}}>{totals.kcal}</span>
+                  <span style={{fontSize:11, fontWeight:700, color:'rgba(255,255,255,0.6)'}}>KCAL</span>
+                  <span style={{fontSize:11, fontWeight:700, color:'rgba(255,255,255,0.5)', marginLeft:4}}>P {totals.p}g · C {totals.c}g</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+        {phase==='result' && (
+          <div style={{padding:'12px 20px 22px', borderTop:`1px solid ${T.hair2}`, display:'flex', gap:10, background:T.surface}}>
+            <button onClick={onRetry} style={{flex:1, padding:14, borderRadius:12, border:`1px solid ${T.hair}`, background:T.canvas, color:T.ink, cursor:'pointer', fontSize:13, fontWeight:800, letterSpacing:'-0.01em'}}>重新识别</button>
+            <button onClick={onConfirm} style={{flex:2, padding:14, borderRadius:12, border:'none', background:T.black, color:'#fff', cursor:'pointer', fontSize:13, fontWeight:800, letterSpacing:'-0.01em', display:'flex', alignItems:'center', justifyContent:'center', gap:6}}><Icon name="plus" size={14} color="#fff" stroke={3}/>添加到今日记录</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ScanningOverlay() {
+  return (
+    <>
+      <div style={{position:'absolute', inset:0, background:'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 45%, rgba(255,92,57,0.4) 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,0) 100%)', animation:'scanSweep 1.6s linear infinite'}}/>
+      <div style={{position:'absolute', inset:0, boxShadow:'inset 0 0 0 2px rgba(255,92,57,0.6)', pointerEvents:'none'}}/>
+      <div style={{position:'absolute', left:'50%', bottom:14, transform:'translateX(-50%)', padding:'6px 12px', borderRadius:999, background:'rgba(0,0,0,0.72)', color:'#fff', fontSize:11, fontWeight:700, letterSpacing:'0.08em', display:'flex', alignItems:'center', gap:6}}>
+        <span style={{width:6, height:6, borderRadius:3, background:T.accent, animation:'pulse 0.8s ease-in-out infinite'}}/>识别中 · AI 估算分量
+      </div>
+    </>
+  );
+}
+</script>
+
+<script type="text/babel">
+// ───── DATA VIEW ─────
+function WeightChart({ data, height=140 }) {
+  const ref = React.useRef();
+  const [size, setSize] = React.useState({w:320, h:height});
+  React.useEffect(()=>{ if (ref.current) { const r = ref.current.getBoundingClientRect(); setSize({w:r.width, h:height}); }},[data.length]);
+  if (data.length<2) return <div ref={ref} style={{height, display:'flex', alignItems:'center', justifyContent:'center', color:T.faint, fontSize:12}}>需要至少 2 条数据</div>;
+  const weights = data.map(d=>d.weight);
+  const min = Math.min(...weights)-0.3, max = Math.max(...weights)+0.3;
+  const W=size.w, H=size.h, padL=30, padR=12, padT=12, padB=24;
+  const pts = data.map((d,i)=>({ x:padL+(W-padL-padR)*(i/(data.length-1)), y:padT+(H-padT-padB)*(1-(d.weight-min)/(max-min)), d }));
+  const pathD = pts.map((p,i)=>(i===0?`M ${p.x} ${p.y}`:`L ${p.x} ${p.y}`)).join(' ');
+  const areaD = `${pathD} L ${pts[pts.length-1].x} ${H-padB} L ${pts[0].x} ${H-padB} Z`;
+  return (
+    <div ref={ref} style={{width:'100%'}}>
+      <svg width={W} height={H} style={{display:'block'}}>
+        <defs><linearGradient id="wgFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#FF5C39" stopOpacity="0.18"/><stop offset="100%" stopColor="#FF5C39" stopOpacity="0"/></linearGradient></defs>
+        {[0,1,2,3].map(i=>{ const y = padT+(H-padT-padB)*(i/3), v = max-(max-min)*i/3;
+          return <g key={i}><line x1={padL} y1={y} x2={W-padR} y2={y} stroke="rgba(255,255,255,0.1)" strokeDasharray="2 3"/><text x={padL-6} y={y+3} fontSize="9" fill="rgba(255,255,255,0.4)" textAnchor="end" fontFamily='"Inter Tight", system-ui' fontWeight="600">{v.toFixed(1)}</text></g>;
+        })}
+        <path d={areaD} fill="url(#wgFill)"/>
+        <path d={pathD} fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        {pts.map((p,i)=>(<circle key={i} cx={p.x} cy={p.y} r={i===pts.length-1?4:2} fill={i===pts.length-1?T.accent:'#fff'}/>))}
+      </svg>
+    </div>
+  );
+}
+
+function DataView({ state, setState, toast }) {
+  const last = state.body[state.body.length-1] || {};
+  const [form, setForm] = React.useState({weight:last.weight||'', fat:last.fat||'', smm:last.smm||'', waist:last.waist||'', thigh:last.thigh||'', hip:last.hip||'', bust:last.bust||'', arm:last.arm||''});
+  const [cycleStart, setCycleStart] = React.useState(state.cycleStart||today());
+  const [periodStart, setPeriodStart] = React.useState(state.periodStart||today());
+
+  const saveBody = () => {
+    const d = today(), entry = { date:d };
+    Object.entries(form).forEach(([k,v])=>entry[k]=parseFloat(v)||null);
+    const idx = state.body.findIndex(x=>x.date===d);
+    const body = [...state.body];
+    if (idx>=0) body[idx]=entry; else body.push(entry);
+    body.sort((a,b)=>a.date.localeCompare(b.date));
+    setState({...state, body}); toast('已保存');
+  };
+  const saveSettings = () => { setState({...state, cycleStart, periodStart}); toast('设置已保存'); };
+  const togglePeriod = () => setState({...state, periodMode:!state.periodMode, periodStart:!state.periodMode&&!state.periodStart?today():state.periodStart});
+  const delBody = (date) => setState({...state, body:state.body.filter(x=>x.date!==date)});
+
+  const FIELDS = [
+    {k:'weight', label:'体重', unit:'kg', icon:'dumbbell'},
+    {k:'fat', label:'体脂率', unit:'%', icon:'droplet'},
+    {k:'smm', label:'骨骼肌', unit:'kg', icon:'dumbbell'},
+    {k:'waist', label:'腰围', unit:'cm', icon:'ruler'},
+    {k:'thigh', label:'大腿围', unit:'cm', icon:'ruler'},
+    {k:'hip', label:'臀围', unit:'cm', icon:'ruler'},
+    {k:'bust', label:'胸围', unit:'cm', icon:'ruler'},
+    {k:'arm', label:'手臂围', unit:'cm', icon:'ruler'},
+  ];
+  const chartData = state.body.filter(b=>b.weight).slice(-30);
+  const wLatest = chartData[chartData.length-1]?.weight, wFirst = chartData[0]?.weight;
+  const wDelta = wLatest!=null&&wFirst!=null ? (wLatest-wFirst) : null;
+
+  return (
+    <div style={{padding:'0 20px'}}>
+      <div style={{background:'#111', color:'#fff', borderRadius:26, padding:22, marginBottom:20}}>
+        <div style={{display:'flex', alignItems:'flex-start', justifyContent:'space-between'}}>
+          <div>
+            <div style={{fontSize:10, fontWeight:800, letterSpacing:'0.14em', color:'rgba(255,255,255,0.5)'}}>当前体重</div>
+            <div style={{display:'flex', alignItems:'baseline', gap:6, marginTop:8}}>
+              <BigNum value={wLatest?wLatest.toFixed(1):'—'} size={56}/>
+              <span style={{fontSize:14, fontWeight:600, opacity:0.6}}>kg</span>
+            </div>
+            {wDelta!=null && (
+              <div style={{marginTop:6, display:'inline-flex', alignItems:'center', gap:4, padding:'3px 10px', borderRadius:999, background:wDelta<0?'rgba(45, 212, 167, 0.2)':'rgba(255, 92, 57, 0.2)', color:wDelta<0?'#6EEAC4':'#FF8A5B', fontSize:11, fontWeight:700, fontFamily:'"Inter Tight", system-ui', whiteSpace:'nowrap'}}>{wDelta<0?'↓':'↑'} {Math.abs(wDelta).toFixed(1)} kg · 30 天</div>
+            )}
+          </div>
+          <div style={{textAlign:'right'}}>
+            <div style={{fontSize:10, fontWeight:800, letterSpacing:'0.14em', color:'rgba(255,255,255,0.5)'}}>记录</div>
+            <div style={{fontFamily:'"Inter Tight", system-ui', fontSize:28, fontWeight:800, letterSpacing:'-0.03em', marginTop:4}}>{state.body.length}</div>
+            <div style={{fontSize:11, color:'rgba(255,255,255,0.5)', fontWeight:600}}>条数据</div>
+          </div>
+        </div>
+        <div style={{marginTop:16}}><WeightChart data={chartData}/></div>
+      </div>
+
+      <SectionLabel>训练设置</SectionLabel>
+      <Card style={{padding:0, marginBottom:20}}>
+        <div style={{padding:16, borderBottom:`1px solid ${T.hair2}`}}>
+          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
+            <div><div style={{fontSize:14, fontWeight:700, color:T.ink}}>训练起始日</div><div style={{fontSize:11, color:T.muted, marginTop:2}}>Day 1 = 推日 · 4 天循环</div></div>
+            <input type="date" value={cycleStart} onChange={e=>setCycleStart(e.target.value)} style={{padding:'8px 10px', borderRadius:10, border:`1px solid ${T.hair}`, fontSize:13, fontFamily:'inherit', background:T.canvas}}/>
+          </div>
+        </div>
+        <div style={{padding:16, borderBottom:state.periodMode?`1px solid ${T.hair2}`:'none'}}>
+          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:12}}>
+            <div style={{minWidth:0}}><div style={{fontSize:14, fontWeight:700, color:T.ink, whiteSpace:'nowrap'}}>🌸 经期模式</div><div style={{fontSize:11, color:T.muted, marginTop:2}}>5 天特殊计划</div></div>
+            <button onClick={togglePeriod} style={{width:48, height:28, borderRadius:14, border:'none', padding:0, flexShrink:0, background:state.periodMode?ACCENTS.blossom.bg:'#D4D4D4', cursor:'pointer', position:'relative', transition:'all 160ms'}}>
+              <div style={{position:'absolute', top:3, left:state.periodMode?23:3, width:22, height:22, borderRadius:11, background:'#fff', transition:'left 160ms', boxShadow:'0 1px 3px rgba(0,0,0,0.2)'}}/>
+            </button>
+          </div>
+        </div>
+        {state.periodMode && (
+          <div style={{padding:16}}>
+            <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
+              <div style={{fontSize:14, fontWeight:700, color:T.ink}}>经期开始日</div>
+              <input type="date" value={periodStart} onChange={e=>setPeriodStart(e.target.value)} style={{padding:'8px 10px', borderRadius:10, border:`1px solid ${T.hair}`, fontSize:13, fontFamily:'inherit', background:T.canvas}}/>
+            </div>
+          </div>
+        )}
+        <div style={{padding:12, borderTop:`1px solid ${T.hair2}`}}>
+          <button onClick={saveSettings} style={{width:'100%', padding:12, borderRadius:12, border:'none', background:T.black, color:'#fff', cursor:'pointer', fontSize:13, fontWeight:700, letterSpacing:'-0.01em'}}>保存设置</button>
+        </div>
+      </Card>
+
+      <SectionLabel right={<span style={{fontSize:11, fontWeight:700, color:T.muted}}>{today()}</span>}>记录今日身体数据</SectionLabel>
+      <Card style={{padding:0, marginBottom:20}}>
+        {FIELDS.map((f,i)=>(
+          <div key={f.k} style={{display:'flex', alignItems:'center', padding:'12px 16px', borderBottom:i<FIELDS.length-1?`1px solid ${T.hair2}`:'none'}}>
+            <div style={{width:32, height:32, borderRadius:10, flexShrink:0, background:T.canvas, display:'flex', alignItems:'center', justifyContent:'center', color:T.ink}}><Icon name={f.icon} size={16} stroke={2}/></div>
+            <div style={{marginLeft:12, flex:1, fontSize:14, fontWeight:600, color:T.ink}}>{f.label}</div>
+            <input type="number" step="0.1" value={form[f.k]} onChange={e=>setForm({...form, [f.k]:e.target.value})} placeholder="0.0" style={{width:78, padding:'6px 10px', textAlign:'right', border:`1px solid ${T.hair}`, borderRadius:10, background:T.canvas, fontSize:15, fontFamily:'"Inter Tight", system-ui', fontWeight:700, color:T.ink, outline:'none', fontVariantNumeric:'tabular-nums'}}/>
+            <div style={{fontSize:11, color:T.faint, marginLeft:8, width:22, fontWeight:600}}>{f.unit}</div>
+          </div>
+        ))}
+        <div style={{padding:12, borderTop:`1px solid ${T.hair2}`}}>
+          <button onClick={saveBody} style={{width:'100%', padding:12, borderRadius:12, border:'none', background:T.accent, color:'#fff', cursor:'pointer', fontSize:13, fontWeight:700, letterSpacing:'-0.01em'}}>保存今日数据</button>
+        </div>
+      </Card>
+
+      <div style={{padding:'12px 14px', borderRadius:12, background:'#FFF6F0', borderLeft:`3px solid ${T.accent}`, fontSize:11, color:'#7A3E1F', lineHeight:1.6, fontWeight:500, marginBottom:20}}>💡 晨起空腹测体重最准 · 三围每周测一次 · 月经后 7-10 天测体脂</div>
+
+      <SectionLabel right={<span style={{fontSize:11, fontWeight:700, color:T.muted}}>{state.body.length} 条</span>}>历史数据</SectionLabel>
+      <Card style={{padding:0, maxHeight:300, overflow:'auto'}}>
+        {state.body.slice().reverse().slice(0,20).map((b,i)=>(
+          <div key={b.date} style={{padding:'12px 16px', display:'flex', alignItems:'center', borderBottom:i<19?`1px solid ${T.hair2}`:'none'}}>
+            <div style={{fontSize:11, fontWeight:700, color:T.muted, fontFamily:'"Inter Tight", system-ui', width:72}}>{b.date.slice(5)}</div>
+            <div style={{flex:1, fontSize:12, color:T.ink}}>
+              {b.weight && <span style={{fontWeight:700, fontFamily:'"Inter Tight", system-ui'}}>{b.weight}kg</span>}
+              {b.fat && <span style={{color:T.muted, marginLeft:6}}>· 脂 {b.fat}%</span>}
+              {b.smm && <span style={{color:T.muted, marginLeft:6}}>· 肌 {b.smm}</span>}
+              {b.waist && <span style={{color:T.muted, marginLeft:6}}>· 腰 {b.waist}</span>}
+            </div>
+            <button onClick={()=>delBody(b.date)} style={{width:24, height:24, borderRadius:12, border:'none', background:T.hair2, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="x" size={11} color={T.muted} stroke={2.5}/></button>
+          </div>
+        ))}
+        {state.body.length===0 && <div style={{padding:20, textAlign:'center', fontSize:12, color:T.faint}}>还没有数据</div>}
+      </Card>
+      <div style={{height:100}}/>
+    </div>
+  );
+}
+</script>
+
+<script type="text/babel">
+// ───── STATS VIEW ─────
+function StatCell({ label, value, sub, accent }) {
+  return (
+    <div style={{flex:1, padding:14, borderRadius:18, background:'#fff', border:`1px solid ${T.hair}`}}>
+      <div style={{fontSize:10, fontWeight:800, letterSpacing:'0.12em', color:T.muted, textTransform:'uppercase'}}>{label}</div>
+      <div style={{marginTop:8, display:'flex', alignItems:'baseline', gap:4}}>
+        <span style={{fontFamily:'"Inter Tight", system-ui', fontSize:30, fontWeight:800, letterSpacing:'-0.03em', color:accent||T.ink, lineHeight:1}}>{value}</span>
+        {sub && <span style={{fontSize:12, color:T.muted, fontWeight:600}}>{sub}</span>}
+      </div>
+    </div>
+  );
+}
+
+function StatsView({ state, setView, setViewDate }) {
+  const td = today();
+  const nToday = getStatsRange(state, td, td);
+  const nWeek = getStatsRange(state, addDays(td,-6), td);
+  const nMonth = getStatsRange(state, addDays(td,-29), td);
+  const nYear = getStatsRange(state, addDays(td,-364), td);
+  const streak = getStreak(state);
+  const b = state.body;
+  const first = b[0], latest = b[b.length-1];
+  const wDelta = first&&latest&&first.weight&&latest.weight ? (latest.weight-first.weight).toFixed(1) : null;
+  const waistDelta = first&&latest&&first.waist&&latest.waist ? (latest.waist-first.waist).toFixed(1) : null;
+  const thighDelta = first&&latest&&first.thigh&&latest.thigh ? (latest.thigh-first.thigh).toFixed(1) : null;
+
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  const first1 = new Date(y,m,1), last = new Date(y,m+1,0);
+  const startDow = first1.getDay();
+  const monthName = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][m];
+  const cells = [];
+  for (let i=0;i<startDow;i++) cells.push(null);
+  for (let i=1;i<=last.getDate();i++) cells.push(i);
+
+  const weekRate = nWeek.plannedDays?Math.round(nWeek.doneDays/nWeek.plannedDays*100):0;
+  const monthRate = nMonth.plannedDays?Math.round(nMonth.doneDays/nMonth.plannedDays*100):0;
+  const yearRate = nYear.plannedDays?Math.round(nYear.doneDays/nYear.plannedDays*100):0;
+
+  return (
+    <div style={{padding:'0 20px'}}>
+      <div style={{background:ACCENTS.coral.grad, color:ACCENTS.coral.fg, borderRadius:26, padding:22, marginBottom:20, boxShadow:`0 18px 40px -18px ${ACCENTS.coral.bg}`, position:'relative', overflow:'hidden'}}>
+        <div style={{position:'absolute', right:-20, top:-20, opacity:0.15}}><Icon name="flame" size={160} stroke={2}/></div>
+        <div style={{display:'flex', alignItems:'center', gap:8}}><Icon name="flame" size={16} stroke={2.4}/><span style={{fontSize:10, fontWeight:800, letterSpacing:'0.14em'}}>CURRENT STREAK</span></div>
+        <div style={{display:'flex', alignItems:'baseline', gap:10, marginTop:10}}><BigNum value={streak} size={80}/><span style={{fontSize:18, fontWeight:700, opacity:0.8}}>天</span></div>
+        <div style={{marginTop:14, fontSize:13, fontWeight:500, opacity:0.75, maxWidth:240}}>坚持就是对身体最好的投资,每一次打卡都在积累改变。</div>
+      </div>
+
+      <SectionLabel>训练数据</SectionLabel>
+      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:10}}>
+        <StatCell label="今日完成" value={nToday.done} sub="动作"/>
+        <StatCell label="本周" value={`${nWeek.doneDays}/${nWeek.plannedDays}`} sub={`${weekRate}%`} accent={weekRate>=80?T.accent:T.ink}/>
+      </div>
+      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:20}}>
+        <StatCell label="近 30 天" value={nMonth.doneDays} sub={`/ ${nMonth.plannedDays} 天`}/>
+        <StatCell label="全年" value={nYear.doneDays} sub="天"/>
+      </div>
+
+      <SectionLabel>完成率</SectionLabel>
+      <Card style={{marginBottom:20}}>
+        {[{label:'近 7 天', rate:weekRate, n:nWeek}, {label:'近 30 天', rate:monthRate, n:nMonth}, {label:'近 365 天', rate:yearRate, n:nYear}].map((r,i)=>(
+          <div key={r.label} style={{marginTop:i>0?16:0}}>
+            <div style={{display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom:6}}>
+              <span style={{fontSize:12, fontWeight:600, color:T.ink}}>{r.label}</span>
+              <span style={{fontFamily:'"Inter Tight", system-ui', fontSize:13, fontWeight:700, color:T.ink}}>{r.rate}<span style={{fontSize:10, color:T.muted}}>% · {r.n.doneDays}/{r.n.plannedDays}</span></span>
+            </div>
+            <div style={{height:8, borderRadius:4, background:T.hair2, overflow:'hidden'}}>
+              <div style={{height:'100%', width:`${r.rate}%`, background:r.rate>=80?ACCENTS.lime.bg:r.rate>=50?T.accent:T.faint, borderRadius:4, transition:'width 500ms cubic-bezier(.4,.14,.3,1)'}}/>
+            </div>
+          </div>
+        ))}
+      </Card>
+
+      <SectionLabel right={<span style={{fontSize:11, fontWeight:700, color:T.ink, fontFamily:'"Inter Tight", system-ui', letterSpacing:'0.08em'}}>{monthName} {y}</span>}>本月</SectionLabel>
+      <Card style={{marginBottom:20}}>
+        <div style={{display:'grid', gridTemplateColumns:'repeat(7, 1fr)', gap:6}}>
+          {['日','一','二','三','四','五','六'].map(h=>(<div key={h} style={{textAlign:'center', fontSize:10, fontWeight:700, color:T.faint, padding:'2px 0', letterSpacing:'0.05em'}}>{h}</div>))}
+          {cells.map((c,i)=>{
+            if (c===null) return <div key={i}/>;
+            const ds = dateStr(new Date(y,m,c)), rec = state.workouts[ds], cd = getCycleDay(state,ds), pd = getPeriodDay(state,ds);
+            const isDone = rec&&rec.completed&&rec.completed.length>0, isToday = ds===td;
+            let bg='transparent', fg=T.ink, border='transparent';
+            if (isDone) { const acc = pd?ACCENTS.blossom:(cd?ACCENTS[CYCLE[cd].accent]:ACCENTS.coral); bg=acc.bg; fg=acc.fg; }
+            else if (cd===4) { bg=T.hair2; fg=T.muted; }
+            if (isToday) border = T.ink;
+            return (
+              <button key={i} onClick={()=>{ setViewDate(ds); setView('today'); }} style={{aspectRatio:1, borderRadius:10, padding:0, cursor:'pointer', background:bg, color:fg, border:`2px solid ${border}`, display:'flex', alignItems:'center', justifyContent:'center', fontSize:13, fontWeight:700, fontFamily:'"Inter Tight", system-ui', letterSpacing:'-0.01em'}}>{c}</button>
+            );
+          })}
+        </div>
+        <div style={{display:'flex', gap:12, marginTop:12, fontSize:10, color:T.muted, flexWrap:'wrap'}}>
+          {[{bg:ACCENTS.coral.bg, label:'推'}, {bg:ACCENTS.electric.bg, label:'拉'}, {bg:ACCENTS.violet.bg, label:'腿'}, {bg:ACCENTS.lime.bg, label:'休息'}, {bg:ACCENTS.blossom.bg, label:'经期'}].map(l=>(
+            <div key={l.label} style={{display:'flex', alignItems:'center', gap:5}}><span style={{width:10, height:10, borderRadius:3, background:l.bg}}/>{l.label}</div>
+          ))}
+        </div>
+      </Card>
+
+      <SectionLabel>身体变化</SectionLabel>
+      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:10}}>
+        <StatCell label="体重" value={wDelta!=null?(wDelta>0?'+':'')+wDelta:'—'} sub="kg" accent={wDelta!=null&&wDelta<0?'#0FA280':(wDelta>0?T.accent:T.ink)}/>
+        <StatCell label="腰围" value={waistDelta!=null?(waistDelta>0?'+':'')+waistDelta:'—'} sub="cm" accent={waistDelta!=null&&waistDelta<0?'#0FA280':T.ink}/>
+      </div>
+      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:20}}>
+        <StatCell label="大腿围" value={thighDelta!=null?(thighDelta>0?'+':'')+thighDelta:'—'} sub="cm"/>
+        <StatCell label="测量次数" value={b.length}/>
+      </div>
+      {first&&latest && <div style={{fontSize:11, color:T.muted, padding:'0 4px 20px', textAlign:'center'}}>从 {first.date} 到 {latest.date}</div>}
+      <div style={{height:100}}/>
+    </div>
+  );
+}
+</script>
+
+<script type="text/babel">
+// ───── APP SHELL + ROUTING ─────
+function TabBar({ current, setCurrent }) {
+  const tabs = [
+    {id:'today', label:'今日', icon:'bolt'},
+    {id:'meal', label:'饮食', icon:'meal'},
+    {id:'data', label:'数据', icon:'ruler'},
+    {id:'stats', label:'统计', icon:'chart'},
+  ];
+  return (
+    <div style={{position:'absolute', bottom:0, left:0, right:0, zIndex:30, paddingBottom:28, paddingTop:8, background:'linear-gradient(180deg, rgba(246,245,242,0) 0%, rgba(246,245,242,0.9) 40%, rgba(246,245,242,1) 100%)'}}>
+      <div style={{margin:'0 16px', padding:6, background:T.black, borderRadius:22, display:'flex', gap:4, boxShadow:'0 10px 30px rgba(0,0,0,0.25)'}}>
+        {tabs.map(t=>{
+          const active = current===t.id;
+          return (
+            <button key={t.id} onClick={()=>setCurrent(t.id)} style={{flex:1, padding:'10px 6px', borderRadius:16, border:'none', background:active?'#fff':'transparent', color:active?T.black:'rgba(255,255,255,0.65)', display:'flex', flexDirection:'column', alignItems:'center', gap:3, cursor:'pointer', transition:'all 180ms'}}>
+              <Icon name={t.icon} size={18} stroke={active?2.4:2}/>
+              <span style={{fontSize:10, fontWeight:700, letterSpacing:'0.02em'}}>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Header({ state, viewName }) {
+  const d = new Date(), dow = ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()];
+  const td = today(), pd = getPeriodDay(state, td), cd = getCycleDay(state, td);
+  let badge = null;
+  if (pd) badge = { text:`🌸 PERIOD D${pd}`, bg:ACCENTS.blossom.bg, fg:ACCENTS.blossom.fg };
+  else if (cd) badge = { text:`DAY ${cd} · ${CYCLE[cd].theme}`, bg:ACCENTS[CYCLE[cd].accent].bg, fg:ACCENTS[CYCLE[cd].accent].fg };
+  const titleMap = { today:'BE SUMMER', meal:'饮食计划', data:'身体数据', stats:'统计' };
+  return (
+    <div style={{padding:'70px 20px 16px', position:'relative', zIndex:5}}>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8, gap:8}}>
+        <div style={{fontSize:11, fontWeight:800, letterSpacing:'0.18em', color:T.muted, fontFamily:'"Inter Tight", system-ui'}}>{dow} · {d.getMonth()+1}.{String(d.getDate()).padStart(2,'0')}</div>
+        {badge && <div style={{padding:'4px 10px', borderRadius:999, background:badge.bg, color:badge.fg, fontSize:10, fontWeight:800, letterSpacing:'0.1em', whiteSpace:'nowrap', flexShrink:0}}>{badge.text}</div>}
+      </div>
+      <div style={{fontFamily:'"Inter Tight", system-ui', fontSize:32, fontWeight:800, letterSpacing:'-0.035em', color:T.ink, lineHeight:1, whiteSpace:'nowrap'}}>{titleMap[viewName]}</div>
+    </div>
+  );
+}
+
+function AppShell() {
+  const [state, setStateRaw] = React.useState(()=>seedDemoIfEmpty(loadState()));
+  const setState = (next) => { setStateRaw(next); saveState(next); };
+  const [view, setView] = React.useState('today');
+  const [viewDate, setViewDate] = React.useState(today());
+  const [toastNode, toast] = useToast();
+  return (
+    <div style={{width:'100%', height:'100%', position:'relative', overflow:'hidden', background:T.canvas, color:T.ink}}>
+      <div style={{height:'100%', overflow:'auto', WebkitOverflowScrolling:'touch', paddingBottom:80}}>
+        <Header state={state} viewName={view}/>
+        {view==='today' && <TodayView state={state} setState={setState} viewDate={viewDate} setViewDate={setViewDate} toast={toast}/>}
+        {view==='meal' && <MealView state={state} setState={setState} viewDate={viewDate} setViewDate={setViewDate} toast={toast}/>}
+        {view==='data' && <DataView state={state} setState={setState} toast={toast}/>}
+        {view==='stats' && <StatsView state={state} setView={setView} setViewDate={setViewDate}/>}
+      </div>
+      <TabBar current={view} setCurrent={setView}/>
+      {toastNode}
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <div style={{width:'100vw', minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 0'}}>
+      <div style={{width:402, height:874, maxHeight:'100vh', position:'relative', overflow:'hidden', background:T.canvas, borderRadius:36, boxShadow:'0 30px 80px rgba(0,0,0,0.15), 0 0 0 12px #1a1a1a, 0 0 0 14px #2a2a2a'}}>
+        <AppShell/>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+
+</body>
+</html>
