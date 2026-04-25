@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Be Summer · 健身打卡</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; background: radial-gradient(ellipse at top, #FFECE2 0%, #F6F5F2 45%, #E8E5DE 100%); }
@@ -24,9 +27,9 @@
 <body>
 <div id="root"></div>
 
-<script src="./assets/react.production.min.js"></script>
-<script src="./assets/react-dom.production.min.js"></script>
-<script src="./assets/babel.min.js"></script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
 
 <script>
 // ───── DATA MODEL ─────
@@ -39,68 +42,91 @@ function loadState() {
 }
 function saveState(s) { localStorage.setItem(STORE_KEY, JSON.stringify(s)); }
 
-// ── 4-day cycle: 推 / 拉 / 腿 / 休息 (V6.14 的核心结构) + variants 数组按周轮换 ──
+// ── 7-day cycle: 减脂有氧周计划 ──
 const CYCLE = {
   1: {
-    theme: '推',
-    sub: '胸 + 肩 + 三头',
+    theme: '快走',
+    sub: '中等强度燃脂',
     accent: 'coral',
-    tag: 'PUSH',
+    tag: 'WALK',
     exercises: [
-      { name: '弹力带绕肩 + 墙壁天使', variants: ['弹力带绕肩 + 墙壁天使'], set: '2 × 15', tip: '激活肩袖,保护关节' },
-      { name: '杠铃平板卧推', variants: ['杠铃平板卧推', '哑铃平板卧推', '史密斯卧推', '上斜哑铃卧推'], set: '4 × 6-8', tip: '主动作 · 肩胛后缩下沉' },
-      { name: '坐姿哑铃推举', variants: ['坐姿哑铃推举', '史密斯推举', '阿诺德推举'], set: '4 × 8-10', tip: '下放到耳垂即可' },
-      { name: '哑铃侧平举', variants: ['哑铃侧平举', '绳索侧平举', '弹力带侧平举'], set: '4 × 12-15', tip: '4-6 kg, 小拇指略高' },
-      { name: '绳索面拉', variants: ['绳索面拉', '俯身反向飞鸟', '弹力带面拉'], set: '3 × 12-15', tip: '改善圆肩 · 必练' },
-      { name: '绳索三头下压', variants: ['绳索三头下压', '直杆下压', '哑铃过顶屈伸'], set: '4 × 10-12', tip: '肘贴身,完全伸直' },
-      { name: '哑铃过顶臂屈伸', variants: ['哑铃过顶臂屈伸', '仰卧臂屈伸', '窄距俯卧撑'], set: '3 × 10-12', tip: '练三头长头' },
+      { name: '热身慢走', variants: ['热身慢走'], set: '5 min', tip: '先把呼吸和步频提起来' },
+      { name: '持续快走', variants: ['持续快走'], set: '35 min', tip: '能说话但不能轻松唱歌' },
+      { name: '放松走 + 小腿拉伸', variants: ['放松走 + 小腿拉伸'], set: '10 min', tip: '结束后别立刻坐下' },
     ],
-    cardio: '训后慢走 10-15 min · 坡度 5%',
+    cardio: '总时长 45 min · 步数 8500+',
   },
   2: {
-    theme: '拉',
-    sub: '背 + 二头 · V 线',
+    theme: '椭圆机',
+    sub: '低冲击有氧',
     accent: 'electric',
-    tag: 'PULL',
+    tag: 'ELLIPSE',
     exercises: [
-      { name: '鸟狗式 + 肩胛激活', variants: ['鸟狗式 + 肩胛激活'], set: '2 × 10', tip: '热身,打开肩胛' },
-      { name: '高位下拉（宽握）', variants: ['高位下拉（宽握）', '辅助引体向上', '反握高位下拉'], set: '4 × 6-8', tip: '主动作 · 感受背阔' },
-      { name: '杠铃俯身划船', variants: ['杠铃俯身划船', '哑铃俯身划船', 'T 杠划船'], set: '4 × 8-10', tip: '背挺直,拉到下腹' },
-      { name: '坐姿器械划船', variants: ['坐姿器械划船', '绳索坐姿划船', '高位坐姿划船'], set: '3 × 10-12', tip: '肩胛后缩,顶峰 1 秒' },
-      { name: '单臂哑铃划船', variants: ['单臂哑铃划船', '单臂绳索划船', '单臂器械划船'], set: '3 × 每侧 10', tip: '控制离心 2 秒' },
-      { name: '杠铃弯举', variants: ['杠铃弯举', '哑铃弯举', '绳索弯举', '牧师凳弯举'], set: '4 × 8-10', tip: '肘固定身侧' },
-      { name: '锤式弯举', variants: ['锤式弯举', '绳索锤式弯举', '集中弯举'], set: '3 × 10-12', tip: '中立握,练肱肌' },
+      { name: '热身 5 分钟', variants: ['热身 5 分钟'], set: '5 min', tip: '阻力低一点, 先找到节奏' },
+      { name: '匀速椭圆机', variants: ['匀速椭圆机', '匀速单车'], set: '30 min', tip: '膝盖不舒服时优先椭圆机' },
+      { name: '收操 + 步行', variants: ['收操 + 步行'], set: '5 min', tip: '不要突然停下' },
     ],
-    cardio: '训后慢走 10-15 min',
+    cardio: '总时长 40 min · 步数 9000+',
   },
   3: {
-    theme: '腿',
-    sub: '臀 + 腿 + 核心',
+    theme: '长走',
+    sub: '拉长时长提消耗',
     accent: 'violet',
-    tag: 'LEGS',
+    tag: 'LONG WALK',
     exercises: [
-      { name: '臀桥 + 猫牛激活', variants: ['臀桥 + 猫牛激活'], set: '2 × 12', tip: '激活臀大肌' },
-      { name: '杠铃深蹲', variants: ['杠铃后蹲', '史密斯深蹲', '哑铃高脚杯深蹲', '腿举'], set: '4 × 6-8', tip: '主动作 · 膝盖跟脚尖' },
-      { name: '罗马尼亚硬拉', variants: ['罗马尼亚硬拉', '直腿硬拉', '哑铃 RDL', '早安式'], set: '4 × 8-10', tip: '屈髋下放,腘绳拉伸' },
-      { name: '杠铃臀推', variants: ['杠铃臀推', '哑铃臀推', '史密斯臀推', '臀桥（负重）'], set: '4 × 8-10', tip: '顶峰收缩 1 秒' },
-      { name: '保加利亚分腿蹲', variants: ['保加利亚分腿蹲', '后撤步弓步', '哑铃弓步走', '单腿登台'], set: '3 × 每侧 10', tip: '前腿主导,练单侧' },
-      { name: '坐姿腿弯举', variants: ['坐姿腿弯举', '俯卧腿弯举', '北欧弯举'], set: '3 × 12', tip: '孤立腘绳' },
-      { name: '悬垂举腿', variants: ['悬垂举腿', '卷腹', '俄罗斯转体', '平板支撑'], set: '3 × 12-15', tip: '收尾核心' },
+      { name: '快走第一段', variants: ['快走第一段'], set: '30 min', tip: '可以安排在午休或傍晚' },
+      { name: '快走第二段', variants: ['快走第二段'], set: '25-30 min', tip: '拆成两段也算完成' },
+      { name: '步后拉伸', variants: ['步后拉伸'], set: '5 min', tip: '小腿后侧和髋部重点放松' },
     ],
-    cardio: '训后慢走 10-15 min',
+    cardio: '总时长 60 min · 步数 10000+',
   },
   4: {
-    theme: '休息',
-    sub: '主动恢复',
+    theme: '恢复',
+    sub: '轻松活动日',
     accent: 'lime',
-    tag: 'REST',
+    tag: 'RESET',
     exercises: [
-      { name: '瑜伽 / 拉伸', variants: ['瑜伽 / 拉伸'], set: '30 min', tip: '鸽子、婴儿式、下犬' },
-      { name: '筋膜放松', variants: ['筋膜放松'], set: '15 min', tip: '股四、髂胫束、胸小肌' },
-      { name: '户外散步', variants: ['户外散步'], set: '8000-10000 步', tip: '轻松不出大汗' },
-      { name: '早睡 23:00 前', variants: ['早睡 23:00 前'], set: '—', tip: '肌肉靠这个长' },
+      { name: '轻松散步', variants: ['轻松散步'], set: '20-30 min', tip: '不追求心率, 只为恢复' },
+      { name: '髋部 / 小腿拉伸', variants: ['髋部 / 小腿拉伸'], set: '10 min', tip: '减少紧绷和酸胀' },
+      { name: '补足日常步数', variants: ['补足日常步数'], set: '8000+ 步', tip: '今天不躺平, 但也不加码' },
     ],
-    cardio: '散步 8000-10000 步',
+    cardio: '轻活动日 · 步数 8000+',
+  },
+  5: {
+    theme: '间歇',
+    sub: '低冲击提心率',
+    accent: 'blossom',
+    tag: 'INTERVAL',
+    exercises: [
+      { name: '热身慢走 / 低阻力椭圆机', variants: ['热身慢走 / 低阻力椭圆机'], set: '5 min', tip: '先热起来再进主段' },
+      { name: '3 分钟快 + 2 分钟慢', variants: ['3 分钟快 + 2 分钟慢'], set: '6 轮', tip: '食欲反弹明显时改成匀速快走' },
+      { name: '放松走', variants: ['放松走'], set: '5 min', tip: '别在最高强度直接结束' },
+    ],
+    cardio: '总时长 35-40 min · 步数 9500+',
+  },
+  6: {
+    theme: '长距离',
+    sub: '周末主任务',
+    accent: 'coral',
+    tag: 'WEEKEND',
+    exercises: [
+      { name: '长时间快走', variants: ['长时间快走'], set: '60-75 min', tip: '尽量一次完成, 户外更容易坚持' },
+      { name: '补水', variants: ['补水'], set: '500-700 ml', tip: '走完再喝甜饮' },
+      { name: '收操散步', variants: ['收操散步'], set: '5 min', tip: '慢下来再结束' },
+    ],
+    cardio: '总时长 70-80 min · 步数 11000+',
+  },
+  7: {
+    theme: '舒缓',
+    sub: '收尾和复盘',
+    accent: 'electric',
+    tag: 'EASY',
+    exercises: [
+      { name: '轻松散步', variants: ['轻松散步'], set: '35-40 min', tip: '给下一周留恢复余地' },
+      { name: '泡沫轴 / 拉伸', variants: ['泡沫轴 / 拉伸'], set: '10 min', tip: '优先小腿、臀部、髂胫束' },
+      { name: '复盘本周体重和饮食', variants: ['复盘本周体重和饮食'], set: '5 min', tip: '看平均值, 不看单日波动' },
+    ],
+    cardio: '舒缓日 · 步数 9000+',
   },
 };
 
@@ -118,72 +144,68 @@ const PERIOD_PLAN = {
       { name: '靠墙抬腿', set: '5-10 min', tip: '消水肿' },
     ],
   },
-  3: { name: '经期 D3', tag: 'LIGHT', tip: '轻度上半身,徒手或弹力带',
+  3: { name: '经期 D3', tag: 'LIGHT', tip: '继续轻活动,不做高冲击',
     exercises: [
-      { name: '面拉（轻重量）', set: '3 × 15', tip: '感觉不痛即可' },
-      { name: '弹力带划船', set: '3 × 12', tip: '坐姿' },
-      { name: '哑铃弯举（2-3 kg）', set: '3 × 12', tip: '慢速控制' },
-      { name: '墙壁俯卧撑', set: '3 × 10', tip: '靠墙做' },
+      { name: '轻松散步', set: '20-30 min', tip: '以舒服为准' },
+      { name: '猫牛 + 婴儿式', set: '8 min', tip: '缓解腰背紧张' },
+      { name: '靠墙抬腿', set: '5-8 min', tip: '帮助消水肿' },
     ],
   },
-  4: { name: '经期 D4', tag: 'EASE', tip: '恢复推日,重量降 20%', exercises: null, normalDay: 1 },
-  5: { name: '经期 D5', tag: 'EASE', tip: '基本结束,可以开始新循环', exercises: null, normalDay: 1 },
+  4: { name: '经期 D4', tag: 'EASE', tip: '恢复轻有氧,时长降 20%', exercises: null, normalDay: 1 },
+  5: { name: '经期 D5', tag: 'EASE', tip: '基本结束,回到减脂节奏', exercises: null, normalDay: 2 },
 };
 
-// 饮食目标（基于 Summer 47.1 kg, BMR 1109, TDEE ~1750-1900）
-// 训练日: ~1620-1660 kcal · 蛋白 ~110g · 温和赤字
-// 休息日: ~1380-1450 kcal · 蛋白 ~95g · 控制赤字防止肌肉流失
-// 经期: ~1700-1860 kcal · 营养优先,不做强赤字
+// 饮食目标（基于 150 cm / 56 kg / 34.8% fat / 目标 48 kg）
+// 有氧日: ~1380-1450 kcal · 蛋白 ~85-95g · 稳定赤字
+// 轻活动日: ~1320-1380 kcal · 蛋白 ~85g · 控制饥饿感
+// 经期: ~1450-1550 kcal · 营养优先,不做激进赤字
 const MEAL_PLANS = {
   A: {
     name: '中式家常',
     train: [
-      { tag: '早餐', time: '7:30', text: '水煮蛋 2 个 + 燕麦 40 g + 无糖豆浆 250 ml + 蓝莓 50 g', kcal: '400 kcal · 蛋白 22 g · 碳水 45 g' },
-      { tag: '加餐', time: '10:30', text: '无糖希腊酸奶 150 g + 奇亚籽 5 g', kcal: '120 kcal · 蛋白 15 g · 碳水 8 g' },
-      { tag: '午餐', time: '12:30', text: '杂粮饭 80 g 生 + 鸡胸 / 三文鱼 120 g + 西兰花 200 g', kcal: '500 kcal · 蛋白 35 g · 碳水 55 g' },
-      { tag: '训前', time: '17:30', text: '香蕉 1 根 或 苹果 1 个', kcal: '100 kcal · 蛋白 1 g · 碳水 25 g' },
-      { tag: '晚餐', time: '20:00', text: '红薯 150 g + 虾仁 / 瘦牛 120 g + 绿叶菜', kcal: '450 kcal · 蛋白 28 g · 碳水 35 g' },
-      { tag: '训后（仅训练日）', time: '21:00', text: '乳清蛋白粉 15 g + 温水 200 ml（只在做了力量训练时）', kcal: '60 kcal · 蛋白 12 g · 碳水 2 g' },
+      { tag: '早餐', time: '7:30', text: '水煮蛋 2 个 + 燕麦 35 g + 无糖豆浆 250 ml + 蓝莓 50 g', kcal: '360 kcal · 蛋白 23 g · 碳水 34 g' },
+      { tag: '加餐', time: '10:30', text: '无糖希腊酸奶 150 g + 苹果 1 个', kcal: '170 kcal · 蛋白 15 g · 碳水 21 g' },
+      { tag: '午餐', time: '12:30', text: '米饭 100 g 熟 + 鸡胸肉 130 g + 西兰花 250 g', kcal: '430 kcal · 蛋白 36 g · 碳水 38 g' },
+      { tag: '加餐', time: '16:30', text: '香蕉 1 根 或 玉米 1 根', kcal: '100 kcal · 蛋白 1 g · 碳水 23 g' },
+      { tag: '晚餐', time: '19:30', text: '红薯 150 g + 虾仁 130 g + 绿叶菜 250 g', kcal: '340 kcal · 蛋白 31 g · 碳水 32 g' },
     ],
     rest: [
-      { tag: '早餐', time: '7:30', text: '水煮蛋 2 个 + 燕麦 40 g + 无糖豆浆 250 ml', kcal: '380 kcal · 蛋白 22 g · 碳水 35 g' },
-      { tag: '加餐', time: '10:30', text: '煮蛋 1 个 + 坚果一小把（约 15 g）', kcal: '170 kcal · 蛋白 10 g · 碳水 4 g' },
-      { tag: '午餐', time: '12:30', text: '杂粮饭 60 g 生 + 鸡胸 120 g + 西兰花 200 g', kcal: '460 kcal · 蛋白 35 g · 碳水 40 g' },
-      { tag: '加餐', time: '16:00', text: '无糖希腊酸奶 100 g + 蓝莓 50 g', kcal: '100 kcal · 蛋白 10 g · 碳水 10 g' },
-      { tag: '晚餐', time: '19:00', text: '红薯 75 g + 虾仁 100 g + 绿叶菜', kcal: '320 kcal · 蛋白 25 g · 碳水 20 g' },
+      { tag: '早餐', time: '7:30', text: '鸡蛋 2 个 + 无糖豆浆 250 ml + 红薯 120 g', kcal: '330 kcal · 蛋白 20 g · 碳水 28 g' },
+      { tag: '加餐', time: '10:30', text: '无糖酸奶 150 g + 坚果 10 g', kcal: '140 kcal · 蛋白 11 g · 碳水 8 g' },
+      { tag: '午餐', time: '12:30', text: '糙米饭 90 g 熟 + 鸡腿肉去皮 130 g + 青菜 300 g', kcal: '430 kcal · 蛋白 31 g · 碳水 32 g' },
+      { tag: '加餐', time: '16:00', text: '苹果 1 个', kcal: '95 kcal · 蛋白 0 g · 碳水 25 g' },
+      { tag: '晚餐', time: '19:00', text: '豆腐 200 g + 虾仁 100 g + 西葫芦彩椒 250 g', kcal: '330 kcal · 蛋白 28 g · 碳水 16 g' },
     ],
     period: [
-      { tag: '早餐', time: '8:00', text: '红枣小米粥 1 碗 + 水煮蛋 1 个 + 蒸南瓜 100 g', kcal: '380 kcal · 蛋白 14 g · 碳水 55 g' },
-      { tag: '加餐', time: '10:30', text: '黑巧克力 10 g + 温牛奶 250 ml', kcal: '200 kcal · 蛋白 9 g · 碳水 18 g' },
-      { tag: '午餐', time: '12:30', text: '糙米饭 80 g + 番茄牛腩 100 g + 菠菜拌芝麻', kcal: '520 kcal · 蛋白 28 g · 碳水 60 g' },
-      { tag: '加餐', time: '16:00', text: '南瓜子一把 或 猕猴桃 1 个', kcal: '120 kcal · 蛋白 3 g · 碳水 15 g' },
-      { tag: '晚餐', time: '19:00', text: '三文鱼 100 g + 红薯 150 g + 西兰花彩椒', kcal: '480 kcal · 蛋白 26 g · 碳水 38 g' },
-      { tag: '睡前', time: '22:00', text: '热牛奶 200 ml + 蜂蜜半勺（痛时）', kcal: '160 kcal · 蛋白 6 g · 碳水 18 g' },
+      { tag: '早餐', time: '8:00', text: '小米粥 1 碗 + 水煮蛋 2 个 + 蒸南瓜 120 g', kcal: '360 kcal · 蛋白 18 g · 碳水 42 g' },
+      { tag: '加餐', time: '10:30', text: '温牛奶 250 ml + 黑巧克力 10 g', kcal: '210 kcal · 蛋白 8 g · 碳水 17 g' },
+      { tag: '午餐', time: '12:30', text: '糙米饭 100 g 熟 + 番茄牛肉 120 g + 菠菜 250 g', kcal: '440 kcal · 蛋白 27 g · 碳水 39 g' },
+      { tag: '加餐', time: '16:00', text: '猕猴桃 1 个', kcal: '60 kcal · 蛋白 1 g · 碳水 15 g' },
+      { tag: '晚餐', time: '19:00', text: '三文鱼 100 g + 红薯 120 g + 西兰花彩椒 250 g', kcal: '390 kcal · 蛋白 24 g · 碳水 30 g' },
     ],
   },
   B: {
     name: '西式办公',
     train: [
-      { tag: '早餐', time: '7:30', text: '全麦吐司 2 片 + 煎蛋 2 个 + 牛油果 1/4 + 无糖拿铁', kcal: '430 kcal · 蛋白 20 g · 碳水 40 g' },
-      { tag: '加餐', time: '10:30', text: '乳清蛋白粉 20 g + 无糖燕麦奶 200 ml', kcal: '160 kcal · 蛋白 18 g · 碳水 12 g' },
-      { tag: '午餐', time: '12:30', text: '鸡胸沙拉碗 + 藜麦 80 g + 鹰嘴豆 + 油醋汁', kcal: '480 kcal · 蛋白 34 g · 碳水 45 g' },
-      { tag: '训前', time: '17:30', text: '全麦小吐司 1 片 + 花生酱 1 茶匙', kcal: '110 kcal · 蛋白 4 g · 碳水 18 g' },
-      { tag: '晚餐', time: '20:00', text: '三文鱼 120 g + 烤蔬菜 + 红薯 100 g 熟', kcal: '420 kcal · 蛋白 27 g · 碳水 30 g' },
-      { tag: '训后（仅训练日）', time: '21:00', text: '乳清蛋白粉 15 g + 温水（只在做了力量训练时）', kcal: '60 kcal · 蛋白 12 g · 碳水 2 g' },
+      { tag: '早餐', time: '7:30', text: '全麦吐司 2 片 + 煎蛋 2 个 + 无糖拿铁', kcal: '360 kcal · 蛋白 20 g · 碳水 31 g' },
+      { tag: '加餐', time: '10:30', text: '希腊酸奶 150 g + 蓝莓 50 g', kcal: '120 kcal · 蛋白 15 g · 碳水 9 g' },
+      { tag: '午餐', time: '12:30', text: '鸡胸沙拉碗 + 藜麦 90 g 熟 + 油醋汁少量', kcal: '420 kcal · 蛋白 33 g · 碳水 30 g' },
+      { tag: '加餐', time: '16:30', text: '香蕉 1 根', kcal: '90 kcal · 蛋白 1 g · 碳水 23 g' },
+      { tag: '晚餐', time: '19:30', text: '三文鱼 120 g + 烤蔬菜 250 g + 红薯 100 g', kcal: '430 kcal · 蛋白 26 g · 碳水 28 g' },
     ],
     rest: [
-      { tag: '早餐', time: '7:30', text: '全麦吐司 1 片 + 煎蛋 2 个 + 牛油果 1/4', kcal: '350 kcal · 蛋白 18 g · 碳水 22 g' },
-      { tag: '加餐', time: '10:30', text: '蛋白粉 20 g + 燕麦奶 200 ml', kcal: '150 kcal · 蛋白 18 g · 碳水 12 g' },
-      { tag: '午餐', time: '12:30', text: '鸡胸沙拉碗（碳水减半）', kcal: '420 kcal · 蛋白 35 g · 碳水 25 g' },
-      { tag: '加餐', time: '16:00', text: '无糖酸奶 100 g + 莓果', kcal: '120 kcal · 蛋白 10 g · 碳水 12 g' },
-      { tag: '晚餐', time: '19:00', text: '三文鱼 120 g + 烤蔬菜', kcal: '340 kcal · 蛋白 27 g · 碳水 12 g' },
+      { tag: '早餐', time: '7:30', text: '全麦吐司 1 片 + 煎蛋 2 个 + 无糖咖啡', kcal: '280 kcal · 蛋白 17 g · 碳水 15 g' },
+      { tag: '加餐', time: '10:30', text: '无糖酸奶 150 g', kcal: '90 kcal · 蛋白 9 g · 碳水 8 g' },
+      { tag: '午餐', time: '12:30', text: '鸡胸沙拉碗 + 南瓜 120 g', kcal: '390 kcal · 蛋白 32 g · 碳水 24 g' },
+      { tag: '加餐', time: '16:00', text: '苹果 1 个 + 坚果 8 g', kcal: '140 kcal · 蛋白 1 g · 碳水 23 g' },
+      { tag: '晚餐', time: '19:00', text: '虾仁 140 g + 烤蔬菜 300 g + 玉米半根', kcal: '420 kcal · 蛋白 30 g · 碳水 24 g' },
     ],
     period: [
-      { tag: '早餐', time: '8:00', text: '燕麦粥 + 香蕉 + 核桃 + 温牛奶', kcal: '400 kcal · 蛋白 14 g · 碳水 55 g' },
-      { tag: '加餐', time: '10:30', text: '黑巧 10 g + 酸奶 150 g', kcal: '170 kcal · 蛋白 8 g · 碳水 14 g' },
-      { tag: '午餐', time: '12:30', text: '红枣三文鱼饭 + 烤南瓜 + 菠菜', kcal: '500 kcal · 蛋白 28 g · 碳水 55 g' },
-      { tag: '加餐', time: '16:00', text: '南瓜子 或 蓝莓', kcal: '120 kcal · 蛋白 3 g · 碳水 15 g' },
-      { tag: '晚餐', time: '19:00', text: '鸡腿肉 + 红薯 + 彩椒', kcal: '480 kcal · 蛋白 28 g · 碳水 40 g' },
+      { tag: '早餐', time: '8:00', text: '燕麦粥 + 香蕉半根 + 温牛奶 + 水煮蛋 1 个', kcal: '350 kcal · 蛋白 16 g · 碳水 44 g' },
+      { tag: '加餐', time: '10:30', text: '酸奶 150 g + 黑巧 10 g', kcal: '170 kcal · 蛋白 8 g · 碳水 14 g' },
+      { tag: '午餐', time: '12:30', text: '三文鱼 100 g + 烤南瓜 150 g + 菠菜 250 g + 米饭 80 g 熟', kcal: '430 kcal · 蛋白 25 g · 碳水 34 g' },
+      { tag: '加餐', time: '16:00', text: '蓝莓 80 g', kcal: '45 kcal · 蛋白 1 g · 碳水 11 g' },
+      { tag: '晚餐', time: '19:00', text: '鸡腿肉去皮 120 g + 红薯 120 g + 彩椒西葫芦', kcal: '430 kcal · 蛋白 27 g · 碳水 31 g' },
     ],
   },
 };
@@ -252,7 +274,7 @@ function dateStr(d) { return d.getFullYear()+'-'+String(d.getMonth()+1).padStart
 function parseDate(s) { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); }
 function daysBetween(d1,d2) { return Math.floor((parseDate(d2)-parseDate(d1))/86400000); }
 function addDays(ds,n) { const d = parseDate(ds); d.setDate(d.getDate()+n); return dateStr(d); }
-function getCycleDay(state, ds) { if (!state.cycleStart) return null; const diff = daysBetween(state.cycleStart, ds); if (diff<0) return null; return (diff%4)+1; }
+function getCycleDay(state, ds) { if (!state.cycleStart) return null; const diff = daysBetween(state.cycleStart, ds); if (diff<0) return null; return (diff%7)+1; }
 function getPeriodDay(state, ds) { if (!state.periodMode||!state.periodStart) return null; const diff = daysBetween(state.periodStart, ds); if (diff<0||diff>4) return null; return diff+1; }
 
 // 周次 mod variants — 实现按周轮换
@@ -276,7 +298,7 @@ function getPlanForDate(state, ds) {
     const pp = PERIOD_PLAN[pd];
     if (pp.exercises) return { kind:'period', periodDay:pd, theme:pp.name, tag:pp.tag, sub:'经期方案', accent:'blossom', exercises:pp.exercises, tip:pp.tip };
     const base = CYCLE[pp.normalDay];
-    return { kind:'period', periodDay:pd, theme:pp.name, tag:pp.tag, sub:`参考 ${base.theme}日 · 重量降 20%`, accent:'blossom', exercises:resolveExercises(base.exercises, ds), tip:pp.tip, cardio:base.cardio };
+    return { kind:'period', periodDay:pd, theme:pp.name, tag:pp.tag, sub:`参考 ${base.theme}日 · 时长降 20%`, accent:'blossom', exercises:resolveExercises(base.exercises, ds), tip:pp.tip, cardio:base.cardio };
   }
   if (cd) {
     const c = CYCLE[cd];
@@ -289,14 +311,13 @@ function getWeekBounds(ds) { const d = parseDate(ds); const start = new Date(d);
 function getWeekStats(state, refDate) {
   const { startStr } = getWeekBounds(refDate);
   let total=0, done=0;
-  for (let i=0;i<7;i++) { const ds = addDays(startStr,i); const pd = getPeriodDay(state,ds); const cd = getCycleDay(state,ds); if (pd||(cd&&cd!==4)) total++; const rec = state.workouts[ds]; if (rec&&rec.completed&&rec.completed.length>0) done++; }
+  for (let i=0;i<7;i++) { const ds = addDays(startStr,i); const pd = getPeriodDay(state,ds); const cd = getCycleDay(state,ds); if (pd||cd) total++; const rec = state.workouts[ds]; if (rec&&rec.completed&&rec.completed.length>0) done++; }
   return { total, done };
 }
 function getStreak(state) {
   let d = today(), s = 0, guard = 0;
   while (guard++<400) {
     const cd = getCycleDay(state,d), pd = getPeriodDay(state,d), rec = state.workouts[d];
-    if (cd===4 && !pd) { d = addDays(d,-1); continue; }
     if (rec&&rec.completed&&rec.completed.length>0) { s++; d = addDays(d,-1); } else break;
   }
   return s;
@@ -306,7 +327,7 @@ function getStatsRange(state, startD, endD) {
   let d = startD;
   while (d<=endD) {
     const cd = getCycleDay(state,d), pd = getPeriodDay(state,d);
-    if (pd||(cd&&cd!==4)) plannedDays++;
+    if (pd||cd) plannedDays++;
     const rec = state.workouts[d];
     if (rec&&rec.completed&&rec.completed.length>0) { doneDays++; done += rec.completed.length; }
     d = addDays(d,1);
@@ -321,31 +342,31 @@ function seedDemoIfEmpty(state) {
   state.cycleStart = addDays(td, -20);
   for (let i=1;i<=20;i++) {
     const ds = addDays(td,-i), cd = getCycleDay(state,ds);
-    if (cd&&cd!==4&&Math.random()>0.2) {
+    if (cd&&Math.random()>0.15) {
       const planLen = CYCLE[cd].exercises.length;
       const completed = []; const count = Math.random()>0.2?planLen:Math.floor(planLen*0.6);
       for (let j=0;j<count;j++) completed.push(j);
       state.workouts[ds] = { completed, notes: '', weights: {} };
     }
   }
-  // body data 用 Summer 真实数据为基准 (47.1kg, 27.4% fat)
+  // body data 用当前用户数据为基准 (56kg, 34.8% fat)
   for (let i=28;i>=0;i-=2) {
     const ds = addDays(td,-i);
     state.body.push({
       date: ds,
-      weight: +(47.1 - i*0.05 + (Math.random()-0.5)*0.3).toFixed(1),
-      fat: +(27.4 - i*0.04 + (Math.random()-0.5)*0.2).toFixed(1),
-      smm: +(18.5 + i*0.02).toFixed(1),
-      waist: +(70 - i*0.05).toFixed(1),
-      thigh: +(54 + i*0.01).toFixed(1),
-      hip: +(92).toFixed(1),
-      bust: +(86).toFixed(1),
-      arm: +(27.5).toFixed(1),
+      weight: +(56.0 - i*0.08 + (Math.random()-0.5)*0.35).toFixed(1),
+      fat: +(34.8 - i*0.07 + (Math.random()-0.5)*0.25).toFixed(1),
+      smm: +(19.8 + i*0.01).toFixed(1),
+      waist: +(79 - i*0.08).toFixed(1),
+      thigh: +(56 - i*0.03).toFixed(1),
+      hip: +(95 - i*0.02).toFixed(1),
+      bust: +(89 - i*0.01).toFixed(1),
+      arm: +(29 - i*0.02).toFixed(1),
     });
   }
   state.meals[td] = { logs: [
-    { time: '07:40', text: '水煮蛋 2 个 + 燕麦 + 蓝莓', kcal: 350, p: 28, c: 35 },
-    { time: '12:30', text: '鸡胸肉 120g', kcal: 198, p: 37, c: 0 },
+    { time: '07:40', text: '水煮蛋 2 个 + 无糖豆浆 250ml + 燕麦 35g', kcal: 340, p: 23, c: 28 },
+    { time: '12:30', text: '鸡胸肉 130g + 米饭 100g + 西兰花', kcal: 430, p: 36, c: 38 },
   ], notes: '' };
   return state;
 }
@@ -496,7 +517,7 @@ function TodayView({ state, setState, viewDate, setViewDate, toast }) {
         <div style={{padding:'0 20px'}}>
           <Card>
             <div style={{fontSize:15, fontWeight:700, marginBottom:6}}>未设置训练起始日</div>
-            <div style={{fontSize:13, color:T.muted, lineHeight:1.6}}>请到"数据"页设置 Day 1（推日 · 胸肩三头）从哪天开始,之后会自动按 4 天循环推进:推 / 拉 / 腿 / 休息。</div>
+            <div style={{fontSize:13, color:T.muted, lineHeight:1.6}}>请到"数据"页设置 Day 1 从哪天开始,之后会自动按 7 天减脂有氧计划推进。</div>
           </Card>
         </div>
       </div>
@@ -537,7 +558,7 @@ function TodayView({ state, setState, viewDate, setViewDate, toast }) {
           <div style={{marginTop:22, paddingTop:16, borderTop:'1px solid rgba(0,0,0,0.12)', display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:16}}>
             <div><div style={{fontSize:10, fontWeight:700, opacity:0.65, letterSpacing:'0.1em'}}>STREAK</div><div style={{display:'flex', alignItems:'baseline', gap:3, marginTop:4}}><Icon name="flame" size={14} stroke={2.4}/><span style={{fontFamily:'"Inter Tight", system-ui', fontSize:22, fontWeight:800, letterSpacing:'-0.02em'}}>{streak}</span><span style={{fontSize:11, opacity:0.7, fontWeight:600}}>天</span></div></div>
             <div><div style={{fontSize:10, fontWeight:700, opacity:0.65, letterSpacing:'0.1em'}}>本周</div><div style={{display:'flex', alignItems:'baseline', gap:3, marginTop:4}}><span style={{fontFamily:'"Inter Tight", system-ui', fontSize:22, fontWeight:800, letterSpacing:'-0.02em'}}>{weekStats.done}</span><span style={{fontSize:12, opacity:0.65, fontWeight:600}}>/ {weekStats.total}</span></div></div>
-            <div><div style={{fontSize:10, fontWeight:700, opacity:0.65, letterSpacing:'0.1em'}}>动作</div><div style={{display:'flex', alignItems:'baseline', gap:3, marginTop:4}}><span style={{fontFamily:'"Inter Tight", system-ui', fontSize:22, fontWeight:800, letterSpacing:'-0.02em'}}>{exercises.length}</span><span style={{fontSize:11, opacity:0.7, fontWeight:600}}>个</span></div></div>
+            <div><div style={{fontSize:10, fontWeight:700, opacity:0.65, letterSpacing:'0.1em'}}>任务</div><div style={{display:'flex', alignItems:'baseline', gap:3, marginTop:4}}><span style={{fontFamily:'"Inter Tight", system-ui', fontSize:22, fontWeight:800, letterSpacing:'-0.02em'}}>{exercises.length}</span><span style={{fontSize:11, opacity:0.7, fontWeight:600}}>项</span></div></div>
           </div>
         </div>
       </div>
@@ -571,7 +592,7 @@ function TodayView({ state, setState, viewDate, setViewDate, toast }) {
                     </div>
                     <div style={{display:'flex', alignItems:'center', gap:10, marginTop:4, flexWrap:'wrap'}}>
                       <span style={{fontSize:12, fontWeight:700, color:done?T.faint:T.ink, fontFamily:'"Inter Tight", system-ui', padding:'2px 8px', borderRadius:6, background:done?T.hair2:'#F3F2EE', whiteSpace:'nowrap'}}>{ex.set}</span>
-                      {weight && (<span style={{fontSize:12, fontWeight:700, color:T.accent, fontFamily:'"Inter Tight", system-ui', padding:'2px 8px', borderRadius:6, background:'rgba(255,92,57,0.10)', whiteSpace:'nowrap'}}>{weight} kg</span>)}
+                      {weight && (<span style={{fontSize:12, fontWeight:700, color:T.accent, fontFamily:'"Inter Tight", system-ui', padding:'2px 8px', borderRadius:6, background:'rgba(255,92,57,0.10)', whiteSpace:'nowrap'}}>{weight} min</span>)}
                       <span style={{fontSize:12, color:T.muted, lineHeight:1.4}}>{ex.tip}</span>
                     </div>
                   </button>
@@ -579,12 +600,12 @@ function TodayView({ state, setState, viewDate, setViewDate, toast }) {
                 </div>
                 {isOpen && (
                   <div style={{padding:'0 18px 16px 58px', display:'flex', alignItems:'center', gap:10}}>
-                    <span style={{fontSize:11, fontWeight:800, letterSpacing:'0.12em', color:T.muted, textTransform:'uppercase'}}>重量</span>
+                    <span style={{fontSize:11, fontWeight:800, letterSpacing:'0.12em', color:T.muted, textTransform:'uppercase'}}>补记</span>
                     <div style={{flex:1, display:'flex', alignItems:'center', gap:6, background:T.canvas, borderRadius:10, padding:'4px 4px 4px 10px', border:`1px solid ${T.hair}`}}>
                       <input type="number" step="0.5" value={weight} onChange={e=>setWeight(i,e.target.value)} placeholder="0" style={{flex:1, border:'none', background:'transparent', fontSize:15, fontWeight:700, color:T.ink, fontFamily:'"Inter Tight", system-ui', outline:'none', padding:'6px 0', fontVariantNumeric:'tabular-nums'}}/>
-                      <span style={{fontSize:11, fontWeight:700, color:T.faint, paddingRight:4}}>KG</span>
-                      <button onClick={()=>setWeight(i,Math.max(0,(parseFloat(weight)||0)-2.5))} style={{width:26, height:26, borderRadius:8, border:'none', background:'#fff', color:T.ink, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="minus" size={12} stroke={2.4}/></button>
-                      <button onClick={()=>setWeight(i,(parseFloat(weight)||0)+2.5)} style={{width:26, height:26, borderRadius:8, border:'none', background:T.black, color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="plus" size={12} stroke={2.4}/></button>
+                      <span style={{fontSize:11, fontWeight:700, color:T.faint, paddingRight:4}}>MIN</span>
+                      <button onClick={()=>setWeight(i,Math.max(0,(parseFloat(weight)||0)-5))} style={{width:26, height:26, borderRadius:8, border:'none', background:'#fff', color:T.ink, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="minus" size={12} stroke={2.4}/></button>
+                      <button onClick={()=>setWeight(i,(parseFloat(weight)||0)+5)} style={{width:26, height:26, borderRadius:8, border:'none', background:T.black, color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center'}}><Icon name="plus" size={12} stroke={2.4}/></button>
                     </div>
                   </div>
                 )}
@@ -595,7 +616,7 @@ function TodayView({ state, setState, viewDate, setViewDate, toast }) {
 
         <div style={{marginTop:14}}>
           <SectionLabel>训练笔记</SectionLabel>
-          <textarea value={rec.notes||''} onChange={e=>saveNotes(e.target.value)} placeholder="今日感受 / 使用重量..." style={{width:'100%', minHeight:70, padding:14, borderRadius:16, border:`1px solid ${T.hair}`, background:'#fff', fontSize:13, fontFamily:'inherit', resize:'vertical', color:T.ink, outline:'none', lineHeight:1.5}}/>
+          <textarea value={rec.notes||''} onChange={e=>saveNotes(e.target.value)} placeholder="今日感受 / 实际时长 / 步数..." style={{width:'100%', minHeight:70, padding:14, borderRadius:16, border:`1px solid ${T.hair}`, background:'#fff', fontSize:13, fontFamily:'inherit', resize:'vertical', color:T.ink, outline:'none', lineHeight:1.5}}/>
         </div>
 
         {plan.tip && (
@@ -634,8 +655,8 @@ function MealView({ state, setState, viewDate, setViewDate, toast }) {
   const plan = MEAL_PLANS[state.mealPlanSet];
   let meals, planType, planAccent;
   if (pd) { meals=plan.period; planType='经期方案'; planAccent=ACCENTS.blossom; }
-  else if (cd===4) { meals=plan.rest; planType='休息日'; planAccent=ACCENTS.lime; }
-  else { meals=plan.train; planType='训练日'; planAccent=ACCENTS.coral; }
+  else if (cd===4 || cd===7) { meals=plan.rest; planType='轻活动日'; planAccent=ACCENTS.lime; }
+  else { meals=plan.train; planType='有氧日'; planAccent=ACCENTS.coral; }
 
   const rec = state.meals[viewDate] || { logs:[], notes:'' };
   const [time, setTime] = React.useState(()=>{ const n=new Date(); return String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'); });
@@ -745,11 +766,11 @@ function MealView({ state, setState, viewDate, setViewDate, toast }) {
         <div style={{marginTop:22}}>
           <SectionLabel right={<span style={{fontSize:11, fontWeight:700, color:T.muted, fontFamily:'"Inter Tight", system-ui'}}>{rec.logs.length} 条</span>}>进食记录</SectionLabel>
           <Card>
-            <div style={{display:'flex', gap:8, marginBottom:10}}>
-              <input value={time} onChange={e=>setTime(e.target.value)} placeholder="12:30" style={{width:72, padding:'10px 12px', border:`1px solid ${T.hair}`, borderRadius:12, background:T.canvas, fontSize:13, fontFamily:'inherit', fontWeight:600, outline:'none'}}/>
-              <input value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addLog()} placeholder="如:鸡胸肉 120g" style={{flex:1, padding:'10px 12px', border:`1px solid ${T.hair}`, borderRadius:12, background:T.canvas, fontSize:13, fontFamily:'inherit', outline:'none'}}/>
-              <button onClick={openPhoto} title="拍照识别" style={{width:40, height:40, borderRadius:12, border:`1px solid ${T.hair}`, background:T.canvas, color:T.ink, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0}}><Icon name="camera" size={18} stroke={2.2}/></button>
-              <button onClick={addLog} style={{width:40, height:40, borderRadius:12, border:'none', background:T.black, color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0}}><Icon name="plus" size={18} stroke={2.4}/></button>
+            <div style={{display:'flex', gap:6, marginBottom:10, minWidth:0}}>
+              <input value={time} onChange={e=>setTime(e.target.value)} placeholder="12:30" style={{width:60, padding:'10px 8px', border:`1px solid ${T.hair}`, borderRadius:12, background:T.canvas, fontSize:13, fontFamily:'inherit', fontWeight:600, outline:'none', textAlign:'center', minWidth:0}}/>
+              <input value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addLog()} placeholder="如:鸡胸肉 120g" style={{flex:1, padding:'10px 12px', border:`1px solid ${T.hair}`, borderRadius:12, background:T.canvas, fontSize:13, fontFamily:'inherit', outline:'none', minWidth:0}}/>
+              <button onClick={openPhoto} title="拍照识别" style={{width:36, height:36, padding:0, borderRadius:10, border:`1px solid ${T.hair}`, background:T.canvas, color:T.ink, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0}}><Icon name="camera" size={16} stroke={2.2}/></button>
+              <button onClick={addLog} style={{width:36, height:36, padding:0, borderRadius:10, border:'none', background:T.black, color:'#fff', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0}}><Icon name="plus" size={16} stroke={2.4}/></button>
             </div>
             {rec.logs.length===0 ? (
               <div style={{fontSize:12, color:T.faint, padding:'8px 0', textAlign:'center'}}>还没有记录</div>
@@ -982,7 +1003,7 @@ function DataView({ state, setState, toast }) {
       <Card style={{padding:0, marginBottom:20}}>
         <div style={{padding:16, borderBottom:`1px solid ${T.hair2}`}}>
           <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-            <div><div style={{fontSize:14, fontWeight:700, color:T.ink}}>训练起始日</div><div style={{fontSize:11, color:T.muted, marginTop:2}}>Day 1 = 推日 · 4 天循环</div></div>
+            <div><div style={{fontSize:14, fontWeight:700, color:T.ink}}>训练起始日</div><div style={{fontSize:11, color:T.muted, marginTop:2}}>Day 1 = 快走日 · 7 天循环</div></div>
             <input type="date" value={cycleStart} onChange={e=>setCycleStart(e.target.value)} style={{padding:'8px 10px', borderRadius:10, border:`1px solid ${T.hair}`, fontSize:13, fontFamily:'inherit', background:T.canvas}}/>
           </div>
         </div>
@@ -1089,14 +1110,14 @@ function StatsView({ state, setView, setViewDate }) {
     <div style={{padding:'0 20px'}}>
       <div style={{background:ACCENTS.coral.grad, color:ACCENTS.coral.fg, borderRadius:26, padding:22, marginBottom:20, boxShadow:`0 18px 40px -18px ${ACCENTS.coral.bg}`, position:'relative', overflow:'hidden'}}>
         <div style={{position:'absolute', right:-20, top:-20, opacity:0.15}}><Icon name="flame" size={160} stroke={2}/></div>
-        <div style={{display:'flex', alignItems:'center', gap:8}}><Icon name="flame" size={16} stroke={2.4}/><span style={{fontSize:10, fontWeight:800, letterSpacing:'0.14em'}}>CURRENT STREAK</span></div>
+        <div style={{display:'flex', alignItems:'center', gap:8}}><Icon name="flame" size={16} stroke={2.4}/><span style={{fontSize:10, fontWeight:800, letterSpacing:'0.14em'}}>ACTIVE STREAK</span></div>
         <div style={{display:'flex', alignItems:'baseline', gap:10, marginTop:10}}><BigNum value={streak} size={80}/><span style={{fontSize:18, fontWeight:700, opacity:0.8}}>天</span></div>
         <div style={{marginTop:14, fontSize:13, fontWeight:500, opacity:0.75, maxWidth:240}}>坚持就是对身体最好的投资,每一次打卡都在积累改变。</div>
       </div>
 
       <SectionLabel>训练数据</SectionLabel>
       <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:10}}>
-        <StatCell label="今日完成" value={nToday.done} sub="动作"/>
+        <StatCell label="今日完成" value={nToday.done} sub="项"/>
         <StatCell label="本周" value={`${nWeek.doneDays}/${nWeek.plannedDays}`} sub={`${weekRate}%`} accent={weekRate>=80?T.accent:T.ink}/>
       </div>
       <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:20}}>
@@ -1137,7 +1158,7 @@ function StatsView({ state, setView, setViewDate }) {
           })}
         </div>
         <div style={{display:'flex', gap:12, marginTop:12, fontSize:10, color:T.muted, flexWrap:'wrap'}}>
-          {[{bg:ACCENTS.coral.bg, label:'推'}, {bg:ACCENTS.electric.bg, label:'拉'}, {bg:ACCENTS.violet.bg, label:'腿'}, {bg:ACCENTS.lime.bg, label:'休息'}, {bg:ACCENTS.blossom.bg, label:'经期'}].map(l=>(
+          {[{bg:ACCENTS.coral.bg, label:'快走'}, {bg:ACCENTS.electric.bg, label:'椭圆机'}, {bg:ACCENTS.violet.bg, label:'长走'}, {bg:ACCENTS.lime.bg, label:'轻活动'}, {bg:ACCENTS.blossom.bg, label:'间歇/经期'}].map(l=>(
             <div key={l.label} style={{display:'flex', alignItems:'center', gap:5}}><span style={{width:10, height:10, borderRadius:3, background:l.bg}}/>{l.label}</div>
           ))}
         </div>
